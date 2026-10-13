@@ -1,0 +1,99 @@
+from fastapi import APIRouter, Depends, HTTPException
+from app.schemas.experiment import ExperimentResponse, ExperimentCreate, ExperimentUpdate
+from sqlalchemy.orm import Session
+from app.database.session import get_db
+
+from app.models.experiment import Experiment
+
+router=APIRouter(
+    prefix="/projects",
+    tags=["Experiments"]
+)
+
+# POST one experiment
+@router.post("/{project_id}/experiments", response_model=ExperimentResponse)
+def create_response(
+    project_id:int,
+    experiment:ExperimentCreate,
+    db:Session=Depends(get_db)
+):
+    # Instantiation of Experiment class
+    new_experiment=Experiment(
+        project_id=project_id,
+        name=experiment.name,
+        description=experiment.description
+    )
+    
+    db.add(new_experiment)
+    db.commit()
+    db.refresh(new_experiment)
+    
+    return new_experiment
+
+
+# for getting all experiments for specific project
+@router.get("/{project_id}/experiments", response_model=list[ExperimentResponse])
+def get_experiments(
+    project_id:int,
+    db: Session=Depends(get_db)
+):
+    experiments=db.query(Experiment).filter(Experiment.project_id==project_id).all()
+
+    if not experiments:
+        raise HTTPException(status_code=404, detail="No experiment found for this project.")
+
+    return experiments
+
+# Get one specific experiment
+@router.get("/{project_id}/experiments/{experiment_id}", response_model=ExperimentResponse)
+def get_experiment(
+    project_id:int,
+    experiment_id:int,
+    db:Session=Depends(get_db)
+):
+    experiment=db.query(Experiment).filter(Experiment.id==experiment_id,Experiment.project_id==project_id).first()
+
+    if not experiment:
+        raise HTTPException(status_code=404, detail="Experiment not fond")
+    return experiment
+
+
+# Update one specific experiment
+@router.put("/{project_id}/experiments/{experiment_id}", response_model=ExperimentResponse)
+def update_experiment(
+    project_id:int, 
+    experiment_id:int,
+    experiment:ExperimentUpdate,
+    db:Session=Depends(get_db)
+):
+    existing_experiment=db.query(Experiment).filer(Experiment.id==experiment_id, Experiment.project_id==project_id).first()
+
+    if not existing_experiment:
+        raise HTTPException(status_code=404, detail="Experiment not fond")
+
+    existing_experiment.name=experiment.name
+    existing_experiment.description=experiment.description
+
+    db.commit()
+    db.refresh(existing_experiment)
+
+    return existing_experiment
+
+#Delete one specific experiment
+@router.delete("/{project_id}/experiments/{experiment_id}")
+def delete_experiment(
+    project_id: int,
+    experiment_id: int,
+    db:Session=Depends(get_db)
+):
+    experiment=db.query(Experiment).filter(Experiment.id == experiment_id,Experiment.project_id == project_id).first()
+    
+    if not experiment:
+        raise HTTPException(status_code=404, detail="Experiment not found")
+
+    db.delete(experiment)
+    db.commit()
+
+    return {"message": "Experiment deleted successfully"}
+
+# tested and verified on http://127.0.0.1:8000/docs on oct13,2026

@@ -28,7 +28,7 @@ if config.config_file_name is not None:
 from app.database.base import Base
 
 from app.models.project import Project
-from app.models.experiments import Experiment
+from backend.app.models.experiment import Experiment
 from app.models.run import Run
 from app.models.parameter import Parameter
 from app.models.metric import Metric
