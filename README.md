@@ -2,9 +2,10 @@
 
 ModelLab is an AI-powered ML experiment management platform.
 
+It is a centralized platform for managing and tracking the lifecycle of machine learning experiments—from experiment configuration and run tracking to metrics, parameters, and model version management.
+
 The goal is to provide a centralized platform for managing:
 - Projects
-- Datasets
 - Experiments
 - Runs
 - Parameters
@@ -24,33 +25,6 @@ The goal is to provide a centralized platform for managing:
 - AI: LLM + Tool Calling
 - Frontend: React/Next.js
 
-
-## Daily Progress
-### Day1 - Project Foundation
-- Python virtual environment
--  FastAPI setup
-- First API endpoint
-- Uvicorn development server
-- Initial backend architecture
-- APIs - GET "/"
-
-
-## Project Structure
-
-
-modelLab/
-├── backend/
-│   └── app/
-│       ├── api/          REST API routes
-│       ├── models/       SQLAlchemy database models
-│       ├── schemas/      request/response validation
-│       ├── services/     business logic
-│       ├── database/     PostgreSQL connection/config
-│       ├── workers/      Celery/background jobs later
-│       └── ai/           LLM/AI functionality later
-├── frontend/
-├── README.md
-└── .gitignore
 
 
 
