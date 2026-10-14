@@ -3,6 +3,11 @@
 from fastapi import FastAPI
 from app.api.v1.projects import router as projects_router
 from app.api.v1.experiments import router as experiments_router
+from app.api.v1.runs import router as runs_router
+from app.api.v1.parameters import router as parameters_router
+from app.api.v1.metrics import router as metrics_router
+from app.api.v1.model_versions import router as model_versions_router
+from app.api.v1.auth import router as auth_router
 
 app=FastAPI(title="ModelLab API") # creating a fastapi object
 
@@ -17,8 +22,34 @@ app.include_router(
     prefix="/api/v1"
 )
 
+app.include_router(
+    runs_router,
+    prefix="/api/v1"
+)
+
+app.include_router(
+    parameters_router,
+    prefix="/api/v1"
+)
+
+app.include_router(
+    metrics_router,
+    prefix="/api/v1"
+)
+
+app.include_router(
+    model_versions_router,
+    prefix="/api/v1"
+)
+
+app.include_router(
+    auth_router,
+    prefix="/api/v1"
+)
+
 # first REST endpoint
-@app.get("/")   # EG http://127.0.0.1:8000/
+@app.get("/")   # Eg http://127.0.0.1:8000/
 def root():
+
     return {"message":"ModelLab API is running"}
 

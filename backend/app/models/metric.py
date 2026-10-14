@@ -18,7 +18,7 @@ class Metric(Base):
         nullable=False
     )
 
-    value:Mapped[str]= mapped_column(
+    value:Mapped[float]= mapped_column(
         Float,
         nullable=False
     )

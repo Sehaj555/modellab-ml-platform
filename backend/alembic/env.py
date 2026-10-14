@@ -28,10 +28,12 @@ if config.config_file_name is not None:
 from app.database.base import Base
 
 from app.models.project import Project
-from backend.app.models.experiment import Experiment
+from app.models.experiment import Experiment
 from app.models.run import Run
 from app.models.parameter import Parameter
 from app.models.metric import Metric
+from app.models.model_version import ModelVersion
+from app.models.user import User
 
 target_metadata = Base.metadata
 

@@ -23,7 +23,8 @@ class Run(Base):
 
     status: Mapped[str]= mapped_column(
         String(20),
-        default="PENDING"
+        default="PENDING",
+        nullable=False
     )
 
     started_at:Mapped[datetime | None]=mapped_column(

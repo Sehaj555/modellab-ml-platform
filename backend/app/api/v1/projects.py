@@ -8,20 +8,28 @@ from app.database.session import get_db
 from app.models.project import Project
 from app.schemas.project import ProjectCreate, ProjectResponse, ProjectUpdate
 
+from app.core.dependency import get_current_user
+from app.models.user import User
+
 router=APIRouter(
     prefix="/projects",
     tags=["Projects"]
     )
 
+# Depends() - It is FastAPI's dependency injection mechanism
 
+# owner_id added  (oct14,2026)
+# JWT -> get_current_user() -> current_user.id -> Project(owner_id=current_user.id) -> postgresql
 
 @router.post('/', response_model=ProjectResponse)
 def create_project(
     project:ProjectCreate,
-    db:Session=Depends(get_db)
+    db:Session=Depends(get_db),
+    current_user: User=Depends(get_current_user)
 ):
     # Instantiation of Project class
     new_project=Project(
+        owner_id=current_user.id,
         name=project.name,
         description=project.description
     )
@@ -35,8 +43,11 @@ def create_project(
 
 # for getting all the projects
 @router.get("/", response_model=list[ProjectResponse])
-def get_projects(db: Session = Depends(get_db)):
-    return db.query(Project).all()
+def get_projects(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    return db.query(Project).filter(Project.owner_id == current_user.id).all()
 
 
 
@@ -48,9 +59,11 @@ def get_projects(db: Session = Depends(get_db)):
 @router.get("/{project_id}", response_model=ProjectResponse)
 def get_project(
     project_id:int,
-    db: Session=Depends(get_db)
+    db: Session=Depends(get_db),
+    current_user: User=Depends(get_current_user)
 ):
-    project=db.query(Project).filter(Project.id==project_id).first()
+    # modified to retrieve all projects of one specific user
+    project=db.query(Project).filter( Project.owner_id == current_user.id,Project.id==project_id).first()
 
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
@@ -65,9 +78,12 @@ def get_project(
 def update_project(
     project_id:int,
     project:ProjectUpdate,
-    db:Session=Depends(get_db)
+    db:Session=Depends(get_db),
+    current_user: User = Depends(get_current_user)
 ):
-    existing_project=db.query(Project).filter(Project.id==project_id).first()
+    existing_project=db.query(Project).filter(
+        Project.id==project_id,  Project.owner_id == current_user.id
+        ).first()
 
     if not existing_project:
         raise HTTPException(status_code=404, detail="Project not found")
@@ -84,9 +100,13 @@ def update_project(
 @router.delete("/{project_id}")
 def delete_project(
     project_id: int,
-    db: Session=Depends(get_db)
+    db: Session=Depends(get_db),
+    current_user: User = Depends(get_current_user)
 ):
-    project=db.query(Project).filter(Project.id==project_id).first()
+    project=db.query(Project).filter(
+        Project.id==project_id,
+        Project.owner_id == current_user.id
+        ).first()
 
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")

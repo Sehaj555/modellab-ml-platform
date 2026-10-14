@@ -5,6 +5,10 @@ from app.database.session import get_db
 
 from app.models.experiment import Experiment
 
+from app.models.project import Project
+from app.models.user import User
+from app.core.dependency import get_current_user
+
 router=APIRouter(
     prefix="/projects",
     tags=["Experiments"]
@@ -15,8 +19,24 @@ router=APIRouter(
 def create_response(
     project_id:int,
     experiment:ExperimentCreate,
-    db:Session=Depends(get_db)
+    db:Session=Depends(get_db),
+    current_user: User = Depends(get_current_user)
 ):
+
+    # ##############################################
+    project = db.query(Project).filter(
+        Project.id == project_id,
+        Project.owner_id == current_user.id
+    ).first()
+
+    if not project:
+        raise HTTPException(
+            status_code=404,
+            detail="Project not found"
+        )
+    # ###################################################
+    # ensures the user is allowed to create experiments in their projects only by checking their owner_id
+    
     # Instantiation of Experiment class
     new_experiment=Experiment(
         project_id=project_id,
@@ -35,22 +55,54 @@ def create_response(
 @router.get("/{project_id}/experiments", response_model=list[ExperimentResponse])
 def get_experiments(
     project_id:int,
-    db: Session=Depends(get_db)
+    db: Session=Depends(get_db),
+    current_user: User = Depends(get_current_user)
 ):
+
+    # ######################################
+    project = db.query(Project).filter(
+        Project.id == project_id,
+        Project.owner_id == current_user.id
+    ).first()
+
+    if not project:
+        raise HTTPException(
+            status_code=404,
+            detail="Project not found"
+    )
+    # ########################################
+    # ensures that only the owner can see experiments inside their project
+    
     experiments=db.query(Experiment).filter(Experiment.project_id==project_id).all()
-
-    if not experiments:
-        raise HTTPException(status_code=404, detail="No experiment found for this project.")
-
     return experiments
+
+
+
 
 # Get one specific experiment
 @router.get("/{project_id}/experiments/{experiment_id}", response_model=ExperimentResponse)
 def get_experiment(
     project_id:int,
     experiment_id:int,
-    db:Session=Depends(get_db)
+    db:Session=Depends(get_db),
+    current_user: User = Depends(get_current_user)
 ):
+
+    # ######################################
+    project = db.query(Project).filter(
+        Project.id == project_id,
+        Project.owner_id == current_user.id
+    ).first()
+    
+    if not project:
+        raise HTTPException(
+            status_code=404,
+            detail="Project not found"
+    )
+    # ########################################
+    # ensures that project belongs to logged in user
+    # and experiment belongs to that project
+    
     experiment=db.query(Experiment).filter(Experiment.id==experiment_id,Experiment.project_id==project_id).first()
 
     if not experiment:
@@ -64,9 +116,25 @@ def update_experiment(
     project_id:int, 
     experiment_id:int,
     experiment:ExperimentUpdate,
-    db:Session=Depends(get_db)
+    db:Session=Depends(get_db),
+    current_user: User = Depends(get_current_user)
 ):
-    existing_experiment=db.query(Experiment).filer(Experiment.id==experiment_id, Experiment.project_id==project_id).first()
+
+    # ######################################
+    project = db.query(Project).filter(
+        Project.id == project_id,
+        Project.owner_id == current_user.id
+    ).first()
+        
+    if not project:
+        raise HTTPException(
+            status_code=404,
+            detail="Project not found"
+    )
+    # ########################################
+    # ensures one user cant update another user's experiment
+    
+    existing_experiment=db.query(Experiment).filter(Experiment.id==experiment_id, Experiment.project_id==project_id).first()
 
     if not existing_experiment:
         raise HTTPException(status_code=404, detail="Experiment not fond")
@@ -84,8 +152,24 @@ def update_experiment(
 def delete_experiment(
     project_id: int,
     experiment_id: int,
-    db:Session=Depends(get_db)
+    db:Session=Depends(get_db),
+    current_user: User = Depends(get_current_user)
 ):
+
+    # ##########################################
+    project = db.query(Project).filter(
+        Project.id == project_id,
+        Project.owner_id == current_user.id
+    ).first()
+
+    if not project:
+        raise HTTPException(
+        status_code=404,
+        detail="Project not found"
+    )
+    # ##########################################
+    # ensures no one can delete experiments without having the matching owner_id
+    
     experiment=db.query(Experiment).filter(Experiment.id == experiment_id,Experiment.project_id == project_id).first()
     
     if not experiment:
@@ -97,3 +181,4 @@ def delete_experiment(
     return {"message": "Experiment deleted successfully"}
 
 # tested and verified on http://127.0.0.1:8000/docs on oct13,2026
+
