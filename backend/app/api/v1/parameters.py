@@ -6,6 +6,11 @@ from app.models.parameter import Parameter
 from app.schemas.parameter import ParameterCreate, ParameterResponse, ParameterUpdate
 from app.models.run import Run
 
+from app.models.experiment import Experiment
+from app.models.project import Project
+from app.models.user import User
+from app.core.dependency import get_current_user
+
 router=APIRouter(
     prefix="/runs",
     tags=["Parameters"]
@@ -16,14 +21,29 @@ router=APIRouter(
 def create_parameter(
     run_id:int,
     parameter: ParameterCreate,
-    db: Session=Depends(get_db)
+    db: Session=Depends(get_db),
+    current_user: User = Depends(get_current_user)
 ):
 
-    # Check whether run exists
-    run = (db.query(Run).filter(Run.id == run_id).first())
+    # ############################################################
+    run = (
+        db.query(Run)
+        .join(Experiment, Run.experiment_id == Experiment.id)
+        .join(Project, Experiment.project_id == Project.id)
+        .filter(
+            Run.id == run_id,
+            Project.owner_id == current_user.id
+        )
+        .first()
+    )
+
     if not run:
-        raise HTTPException(status_code=404,detail="Run not found")
-    
+        raise HTTPException(
+            status_code=404,
+            detail="Run not found"
+        )
+    # ##################################################################
+
     new_parameter=Parameter(run_id=run_id, name=parameter.name, value=parameter.value)
     db.add(new_parameter)
     db.commit()
@@ -36,22 +56,62 @@ def create_parameter(
 @router.get("/{run_id}/parameters", response_model=list[ParameterResponse])
 def get_parameters(
     run_id:int,
-    db:Session=Depends(get_db)
+    db:Session=Depends(get_db),
+    current_user: User = Depends(get_current_user)
 ):
+
+    run = (
+        db.query(Run)
+        .join(Experiment, Run.experiment_id == Experiment.id)
+        .join(Project, Experiment.project_id == Project.id)
+        .filter(
+            Run.id == run_id,
+            Project.owner_id == current_user.id
+        )
+        .first()
+    )
+
+    if not run:
+        raise HTTPException(
+            status_code=404,
+            detail="Run not found"
+        )
+
     parameters=(db.query(Parameter).filter(Parameter.run_id==run_id).all())
     return parameters
+
 
 # Get one parameter
 @router.get("/{run_id}/parameters/{parameter_id}", response_model=ParameterResponse)
 def get_parameter(
     run_id:int,
     parameter_id:int,
-    db:Session=Depends(get_db)
+    db:Session=Depends(get_db),
+    current_user: User = Depends(get_current_user)
 ):
+
+    run = (
+        db.query(Run)
+        .join(Experiment, Run.experiment_id == Experiment.id)
+        .join(Project, Experiment.project_id == Project.id)
+        .filter(
+            Run.id == run_id,
+            Project.owner_id == current_user.id
+        )
+        .first()
+    )
+
+    if not run:
+        raise HTTPException(
+            status_code=404,
+            detail="Run not found"
+        )
+
     parameter=(db.query(Parameter).filter(Parameter.id==parameter_id, Parameter.run_id==run_id).first())
     if not parameter:
-        raise HTTPException(statuc_code=404,detail="Parameter not found")
+        raise HTTPException(status_code=404,detail="Parameter not found")
     return parameter
+
 
 #UPDATE parameter
 @router.put("/{run_id}/parameters/{parameter_id}",response_model=ParameterResponse)
@@ -59,8 +119,27 @@ def update_parameter(
     run_id: int,
     parameter_id: int,
     parameter_data: ParameterUpdate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
 ):
+
+    run = (
+        db.query(Run)
+        .join(Experiment, Run.experiment_id == Experiment.id)
+        .join(Project, Experiment.project_id == Project.id)
+        .filter(
+            Run.id == run_id,
+            Project.owner_id == current_user.id
+        )
+        .first()
+    )
+
+    if not run:
+        raise HTTPException(
+            status_code=404,
+            detail="Run not found"
+        )
+
     existing_parameter = (db.query(Parameter).filter(Parameter.id == parameter_id,Parameter.run_id == run_id).first())
     if not existing_parameter:
         raise HTTPException(status_code=404,detail="Parameter not found")
@@ -72,15 +151,36 @@ def update_parameter(
 
     return existing_parameter
 
+
 # DELETE parameter
 @router.delete("/{run_id}/parameters/{parameter_id}")
 def delete_parameter(
     run_id: int,
     parameter_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
 ):
+
+    run = (
+        db.query(Run)
+        .join(Experiment, Run.experiment_id == Experiment.id)
+        .join(Project, Experiment.project_id == Project.id)
+        .filter(
+            Run.id == run_id,
+            Project.owner_id == current_user.id
+        )
+        .first()
+    )
+
+    if not run:
+        raise HTTPException(
+            status_code=404,
+            detail="Run not found"
+        )
+
     parameter = (
         db.query(Parameter).filter(Parameter.id == parameter_id,Parameter.run_id == run_id).first())
+
     if not parameter:
         raise HTTPException(status_code=404,detail="Parameter not found")
 
