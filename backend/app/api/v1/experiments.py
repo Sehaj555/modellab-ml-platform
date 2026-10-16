@@ -9,6 +9,11 @@ from app.models.project import Project
 from app.models.user import User
 from app.core.dependency import get_current_user
 
+# for run comparisons
+from app.models.run import Run
+from app.models.parameter import Parameter
+from app.models.metric import Metric
+
 router=APIRouter(
     prefix="/projects",
     tags=["Experiments"]
@@ -182,3 +187,40 @@ def delete_experiment(
 
 # tested and verified on http://127.0.0.1:8000/docs on oct13,2026
 
+# Run comparison based code
+@router.get("/{project_id}/experiments/{experiment_id}/compare")
+def compare_runs(
+    project_id:int,
+    experiment_id:int,
+    db:Session=Depends(get_db),
+    current_user:User=Depends(get_current_user)
+):
+    # Verify project ownership
+    project=db.query(Project).filter(Project.id==project_id, Project.owner_id==current_user.id).first()
+    if not project:
+        raise HTTPException(status=404, detail="project not found")
+
+    # Verify experiment belongs to this project
+    experiment=db.query(Experiment).filter(Experiment.id==experiment_id, Experiment.project_id==project_id).first()
+    if not experiment:
+        raise HTTPException(status_code=404,detail="Experiment not found")
+
+    # Get all runs bwlonging to that experiment
+    runs=db.query(Run).filter(Run.experiment_id==experiment_id).all()
+    comparison=[]
+    for run in runs:
+        parameters=db.query(Parameter).filter(Parameter.run_id==run.id).all()
+        metrics=db.query(Metric).filter(Metric.run_id==run.id).all()
+        comparison.append({
+            "run_id": run.id,
+            "model_name": run.model_name,
+            "status": run.status,
+            "parameters": {parameter.name: parameter.value for parameter in parameters},
+            "metrics": {metric.name: metric.value for metric in metrics}
+        })
+
+        
+        return {
+        "experiment_id": experiment_id,
+        "runs": comparison
+        }
