@@ -6,11 +6,16 @@ from pwdlib import PasswordHash
 
 password_hash=PasswordHash.recommended()
 
-SECRET_KEY = "qwerty123"  # needed to create a signature
- # when modelLab creates a jwt, secret key is used to sign the jwt
- # a jwt is given to the user while the secret key is kept within the server itself
-ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 30
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
+
+SECRET_KEY = os.getenv("SECRET_KEY")
+ALGORITHM = os.getenv("ALGORITHM")
+ACCESS_TOKEN_EXPIRE_MINUTES = int(
+    os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "30")
+)
 
 
 # Converts the user's plain password into a secure hash before storing it in PostgreSQL.
