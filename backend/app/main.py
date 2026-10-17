@@ -8,6 +8,7 @@ from app.api.v1.parameters import router as parameters_router
 from app.api.v1.metrics import router as metrics_router
 from app.api.v1.model_versions import router as model_versions_router
 from app.api.v1.auth import router as auth_router
+from app.api.v1.datasets import router as datasets_router
 
 app=FastAPI(title="ModelLab API") # creating a fastapi object
 
@@ -44,6 +45,11 @@ app.include_router(
 
 app.include_router(
     auth_router,
+    prefix="/api/v1"
+)
+
+app.include_router(
+    datasets_router,
     prefix="/api/v1"
 )
 

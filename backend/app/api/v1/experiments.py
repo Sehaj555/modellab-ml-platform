@@ -219,8 +219,8 @@ def compare_runs(
             "metrics": {metric.name: metric.value for metric in metrics}
         })
 
-        
-        return {
+
+    return {
         "experiment_id": experiment_id,
         "runs": comparison
-        }
+    }

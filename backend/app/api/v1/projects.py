@@ -1,6 +1,7 @@
 
 # POST /projects/ -> validate request -> create project object -> save to postgresql ->db.refresh() -> return created project
 
+# basic imports
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
@@ -8,8 +9,13 @@ from app.database.session import get_db
 from app.models.project import Project
 from app.schemas.project import ProjectCreate, ProjectResponse, ProjectUpdate
 
+# imports for authentication
 from app.core.dependency import get_current_user
 from app.models.user import User
+
+# imports for summary - summary needs to count the expeirments and runs belonging to this project
+from app.models.experiment import Experiment
+from app.models.run import Run
 
 router=APIRouter(
     prefix="/projects",
@@ -114,3 +120,49 @@ def delete_project(
     db.commit()
 
     return {"message":"Project deleted successfully"}
+
+
+# Summary endpoint
+
+@router.get("/{project_id}/summary")
+def get_project_summary(
+    project_id:int,
+    db:Session=Depends(get_db),
+    current_user:User=Depends(get_current_user)
+):
+    # #############################################
+    # Verify project ownership
+    project=db.query(Project).filter(Project.id==project_id, Project.owner_id==current_user.id).first()
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    # #############################################
+
+    # Get total experiments
+    total_experiments=db.query(Experiment).filter(Experiment.project_id==project_id).count()
+
+    # Get total runs
+    total_runs=(db.query(Run).join(Experiment, Run.experiment_id==Experiment.id).filter(
+        Experiment.project_id==project_id
+    ).count())
+
+    # Get completed runs
+    completed_runs=(db.query(Run).join(Experiment, Run.experiment_id==Experiment.id).filter(
+        Experiment.project_id==project_id,
+        Run.status=="COMPLETED"
+    ).count())
+
+    # Get running runs
+    running_runs=(db.query(Run).join(Experiment, Run.experiment_id==Experiment.id).filter(
+        Experiment.project_id==project_id,
+        Run.status=="RUNNING"
+    ).count())
+
+    return {
+        "project_id": project_id,
+        "project_name": project.name,
+        "total_experiments": total_experiments,
+        "total_runs": total_runs,
+        "completed_runs": completed_runs,
+        "running_runs": running_runs
+    }
+
