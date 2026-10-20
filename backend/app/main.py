@@ -10,8 +10,19 @@ from app.api.v1.model_versions import router as model_versions_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.datasets import router as datasets_router
 
+# for frontend integration
+from fastapi.middleware.cors import CORSMiddleware
+
 app=FastAPI(title="ModelLab API") # creating a fastapi object
 
+# for frontend integration
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 app.include_router(
     projects_router,

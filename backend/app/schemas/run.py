@@ -1,12 +1,13 @@
 from datetime import datetime
-from pydantic import BaseModel, ConfigDict;
+from pydantic import BaseModel, ConfigDict
+from typing import Literal
 
 class RunCreate(BaseModel):
     model_name: str
 
 class RunUpdate(BaseModel):
     model_name: str
-    status: str
+    status: Literal["PENDING", "RUNNING", "COMPLETED"]
 
 
 class RunResponse(BaseModel):

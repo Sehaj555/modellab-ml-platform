@@ -1,13 +1,31 @@
-from sqlalchemy import Column, Integer, String, Text, ForeignKey
+from sqlalchemy import ForeignKey, String, Text
+from sqlalchemy.orm import Mapped, mapped_column
+
 from app.database.base import Base
 
 
 class Dataset(Base):
     __tablename__ = "datasets"
 
-    id = Column(Integer, primary_key=True, index=True)
-    project_id = Column(Integer, ForeignKey("projects.id"), nullable=False)
+    id: Mapped[int] = mapped_column(primary_key=True)
 
-    name = Column(String, nullable=False)
-    description = Column(Text, nullable=True)
-    file_path = Column(String, nullable=True)
+    # One project can have multiple datasets
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("projects.id"),
+        nullable=False
+    )
+
+    name: Mapped[str] = mapped_column(
+        String(100),
+        nullable=False
+    )
+
+    description: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True
+    )
+
+    file_path: Mapped[str | None] = mapped_column(
+        String(255),
+        nullable=True
+    )

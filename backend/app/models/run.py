@@ -1,40 +1,68 @@
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from sqlalchemy import DateTime, ForeignKey, String
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base
 
+if TYPE_CHECKING:
+    from app.models.experiment import Experiment
+    from app.models.parameter import Parameter
+    from app.models.metric import Metric
+    from app.models.model_version import ModelVersion
+
+
 class Run(Base):
-    __tablename__="runs"
+    __tablename__ = "runs"
 
-    id:Mapped[int]= mapped_column(primary_key=True)
+    id: Mapped[int] = mapped_column(primary_key=True)
 
-    # One experiment can have multiple runs
-    experiment_id:Mapped[int]=mapped_column(
-            ForeignKey("experiments.id"),
-            nullable=False
+    experiment_id: Mapped[int] = mapped_column(
+        ForeignKey("experiments.id"),
+        nullable=False
     )
 
-    model_name:Mapped[str]= mapped_column(
+    model_name: Mapped[str] = mapped_column(
         String(100),
         nullable=False
     )
 
-    status: Mapped[str]= mapped_column(
+    status: Mapped[str] = mapped_column(
         String(20),
         default="PENDING",
         nullable=False
     )
 
-    started_at:Mapped[datetime | None]=mapped_column(
+    started_at: Mapped[datetime | None] = mapped_column(
         DateTime,
         nullable=True
     )
 
-    completed_at: Mapped[datetime | None]=mapped_column(
-        DateTime, 
+    completed_at: Mapped[datetime | None] = mapped_column(
+        DateTime,
         nullable=True
     )
 
-    
+    experiment: Mapped["Experiment"] = relationship(
+        "Experiment",
+        back_populates="runs"
+    )
+
+    parameters: Mapped[list["Parameter"]] = relationship(
+        "Parameter",
+        back_populates="run",
+        cascade="all, delete-orphan"
+    )
+
+    metrics: Mapped[list["Metric"]] = relationship(
+        "Metric",
+        back_populates="run",
+        cascade="all, delete-orphan"
+    )
+
+    model_versions: Mapped[list["ModelVersion"]] = relationship(
+        "ModelVersion",
+        back_populates="run",
+        cascade="all, delete-orphan"
+    )

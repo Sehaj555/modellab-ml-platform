@@ -142,7 +142,7 @@ def update_experiment(
     existing_experiment=db.query(Experiment).filter(Experiment.id==experiment_id, Experiment.project_id==project_id).first()
 
     if not existing_experiment:
-        raise HTTPException(status_code=404, detail="Experiment not fond")
+        raise HTTPException(status_code=404, detail="Experiment not found")
 
     existing_experiment.name=experiment.name
     existing_experiment.description=experiment.description
@@ -198,7 +198,7 @@ def compare_runs(
     # Verify project ownership
     project=db.query(Project).filter(Project.id==project_id, Project.owner_id==current_user.id).first()
     if not project:
-        raise HTTPException(status=404, detail="project not found")
+        raise HTTPException(status_code=404, detail="Project not found")
 
     # Verify experiment belongs to this project
     experiment=db.query(Experiment).filter(Experiment.id==experiment_id, Experiment.project_id==project_id).first()
