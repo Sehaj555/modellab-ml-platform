@@ -76,9 +76,9 @@ class ModelLab:
     def delete(self, endpoint:str):
         response=httpx.delete(
             f"{self.base_url}{endpoint}",
-            headers=self._headers
+            headers=self._headers()
         )
-        response.raisde_for_status()
+        response.raise_for_status()
         return response.json()
     
 
@@ -133,7 +133,7 @@ class ModelLab:
 
     def delete_experiment(self, project_id:int, experiment_id:int):
         return self.delete(
-            f"/projects/{project_id}/experiemnts/{experiment_id}"
+            f"/projects/{project_id}/experiments/{experiment_id}"
         )
 
 
@@ -149,7 +149,7 @@ class ModelLab:
     def get_runs(self, experiment_id:int):
         return self.get(f"/experiments/{experiment_id}/runs")
     
-    def get_experiment(self, experiment_id:int, run_id:int):
+    def get_run(self, experiment_id:int, run_id:int):
         return self.get(
             f"/experiments/{experiment_id}/runs/{run_id}"
         )
@@ -214,7 +214,7 @@ class ModelLab:
             {"name":name, "value":value}
         )
 
-    def get_metrics(self, run_id:int, metric_id:int):
+    def get_metrics(self, run_id:int):
         return self.get(f"/runs/{run_id}/metrics")
 
     def get_metric(self, run_id:int, metric_id:int):

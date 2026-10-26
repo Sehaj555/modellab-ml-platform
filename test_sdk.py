@@ -28,7 +28,7 @@ from sdk.modelLab.client import ModelLab
 # IMPORTANT:
 # Do not include "Bearer" here.
 # The SDK automatically adds "Bearer" when sending the Authorization header.
-TOKEN = "PASTE_YOUR_JWT_TOKEN_HERE"
+TOKEN = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI3IiwiZXhwIjoxNzkyNTc5NDMwfQ.t94aiu2PGMcaysRtpzkBjukd5JsUUmAsENsXTOulRAw'"
 
 
 # Base URL of the ModelLab FastAPI backend.
