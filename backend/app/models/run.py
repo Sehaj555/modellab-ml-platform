@@ -6,6 +6,8 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base
 
+from app.models.dataset_version import DatasetVersion
+
 if TYPE_CHECKING:
     from app.models.experiment import Experiment
     from app.models.parameter import Parameter
@@ -21,6 +23,12 @@ class Run(Base):
     experiment_id: Mapped[int] = mapped_column(
         ForeignKey("experiments.id"),
         nullable=False
+    )
+
+    dataset_version_id: Mapped[int | None] = mapped_column(
+    ForeignKey("dataset_versions.id", ondelete="RESTRICT"),
+    nullable=True,
+    index=True
     )
 
     model_name: Mapped[str] = mapped_column(
@@ -65,4 +73,8 @@ class Run(Base):
         "ModelVersion",
         back_populates="run",
         cascade="all, delete-orphan"
+    )
+
+    dataset_version: Mapped["DatasetVersion | None"] = relationship(
+    "DatasetVersion"
     )

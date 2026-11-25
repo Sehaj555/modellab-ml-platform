@@ -8,6 +8,16 @@ from app.models.user import User
 from app.schemas.dataset import DatasetCreate, DatasetResponse
 from app.core.dependency import get_current_user
 
+from sqlalchemy.exc import IntegrityError
+from app.models.dataset_version import DatasetVersion
+from app.models.run import Run
+from pathlib import Path
+import shutil
+
+PROJECT_ROOT = Path(__file__).resolve().parents[4]
+STORAGE_ROOT = PROJECT_ROOT / "storage" / "datasets"
+
+
 
 router = APIRouter(
     prefix="/projects/{project_id}/datasets",
@@ -149,6 +159,8 @@ def update_dataset(
 
 # Delete Dataset
 @router.delete("/{dataset_id}")
+
+@router.delete("/{dataset_id}")
 def delete_dataset(
     project_id: int,
     dataset_id: int,
@@ -177,8 +189,63 @@ def delete_dataset(
             detail="Dataset not found"
         )
 
-    db.delete(dataset)
-    db.commit()
+    # Get all dataset version IDs
+    version_ids = [
+        version.id for version in dataset.versions
+    ]
+
+    # Check whether any version is associated with a run
+    linked_run = None
+
+    if version_ids:
+        linked_run = (
+            db.query(Run)
+            .filter(Run.dataset_version_id.in_(version_ids))
+            .first()
+        )
+
+    if linked_run:
+        raise HTTPException(
+            status_code=409,
+            detail="Cannot delete dataset because its versions are associated with existing runs"
+        )
+
+    # Resolve and validate storage folder
+    dataset_folder = (
+        STORAGE_ROOT / f"dataset_{dataset_id}"
+    ).resolve()
+
+    storage_root = STORAGE_ROOT.resolve()
+
+    if not dataset_folder.is_relative_to(storage_root):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid dataset storage path"
+        )
+
+    # Delete database records first
+    try:
+        db.delete(dataset)
+        db.commit()
+
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Dataset cannot be deleted because it is referenced by existing records"
+        )
+
+    # Delete physical files after successful database deletion
+    if dataset_folder.exists():
+        try:
+            shutil.rmtree(dataset_folder)
+
+        except OSError:
+            import logging
+            logging.exception(
+                "Failed to remove dataset storage folder: %s",
+                dataset_folder
+            )
 
     return {
         "message": "Dataset deleted successfully"

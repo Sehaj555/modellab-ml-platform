@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, String
+from sqlalchemy import Boolean, DateTime, String, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.base import Base
@@ -16,6 +16,13 @@ class User(Base):
         unique=True,
         index=True,
         nullable=False
+    )
+
+    role: Mapped[str] = mapped_column(
+    String(50),
+    default="USER",
+    server_default=text("'USER'"),
+    nullable=False
     )
 
     hashed_password: Mapped[str] = mapped_column(

@@ -1,3 +1,5 @@
+import sys
+from pathlib import Path
 import os
 from logging.config import fileConfig
 
@@ -7,6 +9,7 @@ from sqlalchemy import pool
 
 from alembic import context
 
+
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
 config = context.config
@@ -15,6 +18,9 @@ load_dotenv()
 
 database_url = os.getenv("DATABASE_URL")
 config.set_main_option("sqlalchemy.url", database_url.replace("%","%%"))
+
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(BACKEND_DIR))
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.
@@ -34,6 +40,15 @@ from app.models.parameter import Parameter
 from app.models.metric import Metric
 from app.models.model_version import ModelVersion
 from app.models.user import User
+from app.models.dataset import Dataset
+from app.models.audit_log import AuditLog
+from app.models.system_settings import SystemSetting
+from app.models.dataset_version import DatasetVersion
+
+from app.models.dataset_version import DatasetVersion
+from app.models.research_document import ResearchDocument
+from app.models.research_chunk import ResearchChunk
+from app.models.research_key_point import ResearchKeyPoint
 
 target_metadata = Base.metadata
 

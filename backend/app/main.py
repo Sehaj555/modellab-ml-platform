@@ -9,6 +9,11 @@ from app.api.v1.metrics import router as metrics_router
 from app.api.v1.model_versions import router as model_versions_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.datasets import router as datasets_router
+from app.api.v1.dataset_versions import router as dataset_versions_router
+from app.api.v1.research_library import router as research_library_router
+
+from app.models.research_key_point import ResearchKeyPoint
+from app.models.research_chunk import ResearchChunk
 
 # for frontend integration
 from fastapi.middleware.cors import CORSMiddleware
@@ -71,6 +76,16 @@ app.include_router(
 
 app.include_router(
     datasets_router,
+    prefix="/api/v1"
+)
+
+app.include_router(
+    dataset_versions_router,
+    prefix="/api/v1"
+)
+
+app.include_router(
+    research_library_router,
     prefix="/api/v1"
 )
 

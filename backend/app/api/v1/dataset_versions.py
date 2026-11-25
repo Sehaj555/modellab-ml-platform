@@ -1,0 +1,613 @@
+
+import hashlib
+import csv
+import io
+
+from pathlib import Path
+
+from fastapi import (
+    APIRouter,
+    Depends,
+    HTTPException,
+    UploadFile,
+    File,
+    Form
+)
+
+from pathlib import Path
+
+from sqlalchemy.orm import Session
+from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
+
+from app.database.session import get_db
+from app.core.dependency import get_current_user
+
+from app.models.user import User
+from app.models.project import Project
+from app.models.dataset import Dataset
+from app.models.dataset_version import DatasetVersion
+
+from app.schemas.dataset_version import (
+    DatasetVersionCreate,
+    DatasetVersionResponse
+)
+
+from fastapi.responses import FileResponse
+
+# --------------------------------------------------
+# CONFIGURATION
+# --------------------------------------------------
+
+PROJECT_ROOT = Path(__file__).resolve().parents[4]
+
+STORAGE_ROOT = PROJECT_ROOT / "storage" / "datasets"
+
+MAX_FILE_SIZE = 25 * 1024 * 1024  # 25 MB
+
+
+router = APIRouter(
+    prefix="/projects/{project_id}/datasets/{dataset_id}/versions",
+    tags=["Dataset Versions"]
+)
+
+
+# --------------------------------------------------
+# HELPER: VERIFY DATASET OWNERSHIP
+# --------------------------------------------------
+
+def get_owned_dataset(project_id, dataset_id, db, current_user):
+
+    project = db.query(Project).filter(
+        Project.id == project_id,
+        Project.owner_id == current_user.id
+    ).first()
+
+    if not project:
+        raise HTTPException(
+            status_code=404,
+            detail="Project not found"
+        )
+
+    dataset = db.query(Dataset).filter(
+        Dataset.id == dataset_id,
+        Dataset.project_id == project_id
+    ).first()
+
+    if not dataset:
+        raise HTTPException(
+            status_code=404,
+            detail="Dataset not found"
+        )
+
+    return dataset
+
+
+# --------------------------------------------------
+# 1. CREATE DATASET VERSION (METADATA ONLY)
+# --------------------------------------------------
+
+@router.post(
+    "/",
+    response_model=DatasetVersionResponse,
+    status_code=201
+)
+def create_dataset_version(
+    project_id: int,
+    dataset_id: int,
+    version_data: DatasetVersionCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+
+    dataset = get_owned_dataset(
+        project_id,
+        dataset_id,
+        db,
+        current_user
+    )
+
+    try:
+
+        # Lock dataset row to serialize version creation
+        dataset = db.query(Dataset).filter(
+            Dataset.id == dataset.id
+        ).with_for_update().first()
+
+        latest_version = db.query(
+            func.max(DatasetVersion.version_number)
+        ).filter(
+            DatasetVersion.dataset_id == dataset.id
+        ).scalar()
+
+        next_version = (latest_version or 0) + 1
+
+        new_version = DatasetVersion(
+            dataset_id=dataset.id,
+            version_number=next_version,
+            change_description=version_data.change_description,
+            file_path=version_data.file_path
+        )
+
+        db.add(new_version)
+        db.commit()
+        db.refresh(new_version)
+
+        return new_version
+
+    except IntegrityError:
+
+        db.rollback()
+
+        raise HTTPException(
+            status_code=409,
+            detail="Version conflict. Please retry."
+        )
+
+
+# --------------------------------------------------
+# 2. GET ALL DATASET VERSIONS
+# --------------------------------------------------
+
+@router.get(
+    "/",
+    response_model=list[DatasetVersionResponse]
+)
+def get_dataset_versions(
+    project_id: int,
+    dataset_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+
+    dataset = get_owned_dataset(
+        project_id,
+        dataset_id,
+        db,
+        current_user
+    )
+
+    versions = db.query(DatasetVersion).filter(
+        DatasetVersion.dataset_id == dataset.id
+    ).order_by(
+        DatasetVersion.version_number.desc()
+    ).all()
+
+    return versions
+
+
+# --------------------------------------------------
+# 3. COMPARE TWO DATASET VERSIONS
+# IMPORTANT: KEEP THIS BEFORE /{version_id}
+# --------------------------------------------------
+
+@router.get("/compare")
+def compare_dataset_versions(
+    project_id: int,
+    dataset_id: int,
+    version_a: int,
+    version_b: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+
+    dataset = get_owned_dataset(
+        project_id,
+        dataset_id,
+        db,
+        current_user
+    )
+
+    if version_a == version_b:
+        raise HTTPException(
+            status_code=400,
+            detail="Please select two different versions"
+        )
+
+    versions = db.query(DatasetVersion).filter(
+        DatasetVersion.dataset_id == dataset.id,
+        DatasetVersion.version_number.in_([version_a, version_b])
+    ).all()
+
+    version_map = {
+        version.version_number: version
+        for version in versions
+    }
+
+    if version_a not in version_map or version_b not in version_map:
+        raise HTTPException(
+            status_code=404,
+            detail="One or both dataset versions were not found"
+        )
+
+    first = version_map[version_a]
+    second = version_map[version_b]
+
+    # Read and analyze a CSV file
+    def read_csv(version):
+
+        if not version.file_path:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Version {version.version_number} has no stored file"
+            )
+
+        project_root = PROJECT_ROOT
+
+        storage_root = (
+            project_root / "storage" / "datasets"
+        ).resolve()
+
+        file_path = (
+            project_root / version.file_path
+        ).resolve()
+
+        # Prevent paths outside dataset storage from being accessed
+        if not file_path.is_relative_to(storage_root):
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid dataset file path"
+            )
+
+        if not file_path.is_file():
+            raise HTTPException(
+                status_code=404,
+                detail=f"File for version {version.version_number} not found"
+            )
+
+        try:
+
+            with file_path.open(
+                "r",
+                encoding="utf-8-sig",
+                newline=""
+            ) as csv_file:
+
+                reader = csv.DictReader(csv_file)
+
+                if not reader.fieldnames:
+                    raise ValueError("CSV header is missing")
+
+                columns = reader.fieldnames
+                rows = list(reader)
+
+        except (UnicodeDecodeError, csv.Error, ValueError):
+
+            raise HTTPException(
+                status_code=400,
+                detail=f"Invalid CSV file for version {version.version_number}"
+            )
+
+        # Count missing values in each column
+        missing_values = {
+            column: sum(
+                1 for row in rows
+                if not (row.get(column) or "").strip()
+            )
+            for column in columns
+        }
+
+        # Count duplicate rows
+        seen = set()
+        duplicate_count = 0
+
+        for row in rows:
+
+            row_values = tuple(
+                row.get(column, "") for column in columns
+            )
+
+            if row_values in seen:
+                duplicate_count += 1
+            else:
+                seen.add(row_values)
+
+        return {
+            "columns": columns,
+            "row_count": len(rows),
+            "missing_values": missing_values,
+            "duplicate_rows": duplicate_count
+        }
+
+    # Analyze both versions
+    data_a = read_csv(first)
+    data_b = read_csv(second)
+
+    columns_a = set(data_a["columns"])
+    columns_b = set(data_b["columns"])
+
+    # Return comparison results
+    return {
+
+        "dataset_id": dataset.id,
+
+        "comparison": {
+            "version_a": version_a,
+            "version_b": version_b
+        },
+
+        "file_changed": first.file_hash != second.file_hash,
+
+        "row_count": {
+            "version_a": data_a["row_count"],
+            "version_b": data_b["row_count"],
+            "difference": (
+                data_b["row_count"] - data_a["row_count"]
+            )
+        },
+
+        "columns": {
+            "added": sorted(columns_b - columns_a),
+            "removed": sorted(columns_a - columns_b),
+            "unchanged": sorted(columns_a & columns_b)
+        },
+
+        "missing_values": {
+            "version_a": data_a["missing_values"],
+            "version_b": data_b["missing_values"]
+        },
+
+        "duplicate_rows": {
+            "version_a": data_a["duplicate_rows"],
+            "version_b": data_b["duplicate_rows"]
+        }
+    }
+
+
+# --------------------------------------------------
+# 4. GET A SINGLE DATASET VERSION
+# --------------------------------------------------
+
+@router.get(
+    "/{version_id}",
+    response_model=DatasetVersionResponse
+)
+def get_dataset_version(
+    project_id: int,
+    dataset_id: int,
+    version_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+
+    dataset = get_owned_dataset(
+        project_id,
+        dataset_id,
+        db,
+        current_user
+    )
+
+    version = db.query(DatasetVersion).filter(
+        DatasetVersion.id == version_id,
+        DatasetVersion.dataset_id == dataset.id
+    ).first()
+
+    if not version:
+        raise HTTPException(
+            status_code=404,
+            detail="Dataset version not found"
+        )
+
+    return version
+
+
+# --------------------------------------------------
+# 5. UPLOAD A NEW DATASET VERSION
+# --------------------------------------------------
+
+@router.post(
+    "/upload",
+    response_model=DatasetVersionResponse,
+    status_code=201
+)
+def upload_dataset_version(
+    project_id: int,
+    dataset_id: int,
+    file: UploadFile = File(...),
+    change_description: str | None = Form(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+
+    dataset = get_owned_dataset(
+        project_id,
+        dataset_id,
+        db,
+        current_user
+    )
+
+    # Validate file extension
+    if Path(file.filename or "").suffix.lower() != ".csv":
+        raise HTTPException(
+            status_code=400,
+            detail="Only CSV files are allowed"
+        )
+
+    file_content = file.file.read(MAX_FILE_SIZE + 1)
+
+    # Validate file size
+    if not file_content:
+        raise HTTPException(
+            status_code=400,
+            detail="Uploaded file is empty"
+        )
+
+    if len(file_content) > MAX_FILE_SIZE:
+        raise HTTPException(
+            status_code=413,
+            detail="File size exceeds the 25 MB limit"
+        )
+
+    # Validate CSV content
+    try:
+
+        decoded_content = file_content.decode("utf-8-sig")
+
+        csv_reader = csv.reader(
+            io.StringIO(decoded_content)
+        )
+
+        header = next(csv_reader, None)
+
+        if not header or not any(column.strip() for column in header):
+            raise ValueError("Missing CSV header")
+
+    except (UnicodeDecodeError, csv.Error, ValueError):
+
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid CSV file or missing header"
+        )
+
+    # Calculate file metadata
+    file_hash = hashlib.sha256(file_content).hexdigest()
+    file_size = len(file_content)
+
+    file_path = None
+
+    try:
+
+        # Lock dataset row to prevent concurrent version numbering
+        locked_dataset = (
+            db.query(Dataset)
+            .filter(Dataset.id == dataset.id)
+            .with_for_update()
+            .first()
+        )
+
+        if not locked_dataset:
+            raise HTTPException(
+                status_code=404,
+                detail="Dataset not found"
+            )
+
+        latest_version = (
+            db.query(func.max(DatasetVersion.version_number))
+            .filter(DatasetVersion.dataset_id == dataset.id)
+            .scalar()
+        )
+
+        next_version = (latest_version or 0) + 1
+
+        # Create separate storage location
+        dataset_folder = STORAGE_ROOT / f"dataset_{dataset.id}"
+        dataset_folder.mkdir(parents=True, exist_ok=True)
+
+        stored_filename = (
+            f"version_{next_version}_{file_hash[:12]}.csv"
+        )
+
+        file_path = dataset_folder / stored_filename
+
+        # Save the actual file
+        file_path.write_bytes(file_content)
+
+        # Save metadata in database
+        new_version = DatasetVersion(
+            dataset_id=dataset.id,
+            version_number=next_version,
+            change_description=change_description,
+            file_path=str(
+                file_path.relative_to(PROJECT_ROOT)
+            ),
+            file_hash=file_hash,
+            file_size=file_size
+        )
+
+        db.add(new_version)
+        db.commit()
+        db.refresh(new_version)
+
+        return new_version
+
+    except IntegrityError:
+
+        db.rollback()
+
+        if file_path and file_path.exists():
+            file_path.unlink()
+
+        raise HTTPException(
+            status_code=409,
+            detail="Version conflict. Please retry."
+        )
+
+    except Exception:
+
+        db.rollback()
+
+        if file_path and file_path.exists():
+            file_path.unlink()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to upload dataset version"
+        )
+
+    finally:
+
+        file.file.close()
+
+
+
+# --------------------------------------------------
+# DOWNLOAD A DATASET VERSION
+# --------------------------------------------------
+
+@router.get("/{version_id}/download")
+def download_dataset_version(
+    project_id: int,
+    dataset_id: int,
+    version_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+
+    # Verify project ownership and dataset
+    dataset = get_owned_dataset(
+        project_id,
+        dataset_id,
+        db,
+        current_user
+    )
+
+    # Find the requested version
+    version = db.query(DatasetVersion).filter(
+        DatasetVersion.id == version_id,
+        DatasetVersion.dataset_id == dataset.id
+    ).first()
+
+    if not version:
+        raise HTTPException(
+            status_code=404,
+            detail="Dataset version not found"
+        )
+
+    if not version.file_path:
+        raise HTTPException(
+            status_code=404,
+            detail="No file is associated with this version"
+        )
+
+    # Resolve and validate file path
+    file_path = (PROJECT_ROOT / version.file_path).resolve()
+    storage_root = STORAGE_ROOT.resolve()
+
+    if not file_path.is_relative_to(storage_root):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid dataset file path"
+        )
+
+    if not file_path.is_file():
+        raise HTTPException(
+            status_code=404,
+            detail="Dataset file not found on server"
+        )
+
+    # Return the original CSV file
+    return FileResponse(
+        path=file_path,
+        filename=file_path.name,
+        media_type="text/csv"
+    )

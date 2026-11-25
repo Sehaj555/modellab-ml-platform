@@ -1,0 +1,22 @@
+[
+    {
+        "page_number": 1,
+        "text": "A Small Study of Machine Learning Models for Predicting\nStudent Performance\nSample research paper for PDF extraction and semantic-search testing | November 2026\nAbstract\nThis sample paper describes an illustrative comparison of three supervised machine learning algorithms for predicting\nwhether a student will pass an examination: logistic regression, decision tree, and random forest. It outlines data\npreparation, model training, evaluation, and interpretation. All dataset details and results are hypothetical and are\nprovided only for software testing; they do not represent a real educational study.\n1. Introduction\nStudent performance prediction is a common example of a classification problem. Historical information such as\nattendance, study time, and previous assessment scores may help identify students who could benefit from additional\nsupport. A predictive model can organize information, but it should not replace the judgement of teachers or advisors."
+    },
+    {
+        "page_number": 1,
+        "text": "support. A predictive model can organize information, but it should not replace the judgement of teachers or advisors.\nThe objective of this illustrative experiment is to compare three classification algorithms. The target variable has two\nclasses: pass and fail.\n2. Dataset and Features\nAssume a hypothetical dataset containing 1,000 student records. Each record includes attendance percentage,\naverage study hours per week, previous assessment score, and assignment completion rate. Missing numeric values\nshould be inspected and handled. The data should be divided into training and test subsets so evaluation uses\nrecords not seen during model fitting."
+    },
+    {
+        "page_number": 2,
+        "text": "3. Models and Experimental Method\nLogistic regression estimates the probability of a binary outcome using a linear combination of input features. It is a\nuseful baseline because its behavior is relatively easy to interpret.\nDecision tree creates a sequence of feature-based rules. It can represent nonlinear relationships, although a deep\ntree may overfit the training data.\nRandom forest combines predictions from multiple decision trees trained on varied samples and feature subsets.\nThis ensemble approach often reduces the variance of a single decision tree.\nAll three models should use the same training split and be evaluated on the same held-out test split. A fixed random\nseed makes the comparison more reproducible.\n4. Evaluation Metrics\nAccuracy is the fraction of predictions that are correct. Precision measures how many predicted passes are actual\npasses, while recall measures how many actual passes are identified. The F1-score is the harmonic mean of"
+    },
+    {
+        "page_number": 2,
+        "text": "passes, while recall measures how many actual passes are identified. The F1-score is the harmonic mean of\nprecision and recall. A confusion matrix reports true positives, true negatives, false positives, and false negatives.\nAccuracy alone can be misleading when classes are imbalanced.\n5. Illustrative Results\nThe following hypothetical values are included to provide searchable content. They are not measured experimental\nfindings.\nLogistic regression: accuracy 0.82, precision 0.80, recall 0.78, F1-score 0.79.\nDecision tree: accuracy 0.79, precision 0.76, recall 0.75, F1-score 0.75.\nRandom forest: accuracy 0.85, precision 0.84, recall 0.81, F1-score 0.82.\nIn this hypothetical example, random forest has the highest accuracy and F1-score. A real model selection decision\nshould also consider interpretability, training cost, fairness, data quality, and performance on future data.\n6. Limitations and Conclusion"
+    },
+    {
+        "page_number": 2,
+        "text": "should also consider interpretability, training cost, fairness, data quality, and performance on future data.\n6. Limitations and Conclusion\nThis sample does not provide a real dataset, statistical significance analysis, or evidence that any model will\ngeneralize to a particular institution. A careful workflow defines the prediction target, prepares data without leakage,\ncompares models using consistent splits, and reports multiple evaluation metrics. A real study would require validated\ndata and monitoring after deployment.\nKeywords\nmachine learning; student performance; logistic regression; decision tree; random forest; classification; evaluation\nmetrics"
+    }
+]

@@ -1,7 +1,10 @@
 from sqlalchemy import ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.exc import IntegrityError
 
 from app.database.base import Base
+
+from sqlalchemy.orm import relationship
 
 
 class Dataset(Base):
@@ -28,4 +31,10 @@ class Dataset(Base):
     file_path: Mapped[str | None] = mapped_column(
         String(255),
         nullable=True
+    )
+
+    versions = relationship(
+    "DatasetVersion",
+    back_populates="dataset",
+    cascade="all, delete-orphan"
     )

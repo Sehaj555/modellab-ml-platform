@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from datetime import datetime
 
@@ -12,6 +12,10 @@ from app.models.project import Project
 from app.models.user import User
 from app.core.dependency import get_current_user
 
+from app.models.dataset import Dataset
+from app.models.dataset_version import DatasetVersion
+
+
 
 router=APIRouter(
     prefix="/experiments",
@@ -19,6 +23,7 @@ router=APIRouter(
 )
 
 # Post/Create one run
+
 @router.post("/{experiment_id}/runs", response_model=RunResponse)
 def create_run(
     experiment_id: int,
@@ -26,8 +31,6 @@ def create_run(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    
-    
     # Check that the experiment belongs to a project owned by the logged-in user
     experiment = (
         db.query(Experiment)
@@ -38,15 +41,54 @@ def create_run(
         )
         .first()
     )
+
     if not experiment:
-        raise HTTPException(status_code=404,detail="Experiment not found")
-     
-    new_run = Run(experiment_id=experiment_id,model_name=run.model_name)
+        raise HTTPException(
+            status_code=404,
+            detail="Experiment not found"
+        )
+
+    # Validate dataset version if provided
+    if run.dataset_version_id is not None:
+        dataset_version = (
+            db.query(DatasetVersion)
+            .join(Dataset, DatasetVersion.dataset_id == Dataset.id)
+            .filter(
+                DatasetVersion.id == run.dataset_version_id,
+                Dataset.project_id == experiment.project_id
+            )
+            .first()
+        )
+
+        if not dataset_version:
+            raise HTTPException(
+                status_code=404,
+                detail="Dataset version not found in this project"
+            )
+
+    # Create run
+    new_run = Run(
+        experiment_id=experiment_id,
+        model_name=run.model_name,
+        dataset_version_id=run.dataset_version_id
+    )
+
     db.add(new_run)
     db.commit()
     db.refresh(new_run)
 
+    new_run = (
+        db.query(Run)
+        .options(joinedload(Run.dataset_version))
+        .filter(Run.id == new_run.id)
+        .first()
+    )
+
+    if not new_run:
+        raise HTTPException(status_code=500, detail="Failed to retrieve created run")
+
     return new_run
+
 
 
 # Get all runs for a specific experiment
@@ -76,7 +118,12 @@ def get_runs(
 # ####################################################################
 # ensures that the user who owns project and experiment can only run 
     
-    runs = (db.query(Run).filter(Run.experiment_id == experiment_id).all())
+    runs = (
+    db.query(Run)
+    .options(joinedload(Run.dataset_version))
+    .filter(Run.experiment_id == experiment_id)
+    .all()
+)
 
     return runs
 
@@ -110,7 +157,15 @@ def get_run(
     # ensures user can access a run which belongs to their experiment only
     
     # checks if the run belongs to the experiment
-    run=(db.query(Run).filter(Run.id == run_id,Run.experiment_id == experiment_id).first())
+    run = (
+        db.query(Run)
+        .options(joinedload(Run.dataset_version))
+        .filter(
+            Run.id == run_id,
+            Run.experiment_id == experiment_id
+        )
+        .first()
+    )
 
     if not run:
         raise HTTPException(status_code=404,detail="Run not found")
@@ -147,7 +202,15 @@ def update_run(
     # ###############################################################
     # This ensures a user can only update runs belonging to experiments inside their own projects.
     
-    existing_run=(db.query(Run).filter(Run.id == run_id,Run.experiment_id == experiment_id).first())
+    existing_run=(
+        db.query(Run)
+        .options(joinedload(Run.dataset_version))
+        .filter(
+            Run.id == run_id,
+            Run.experiment_id == experiment_id
+        )
+        .first()
+    )
 
     if not existing_run:
         raise HTTPException(status_code=404,detail="Run not found")
@@ -227,7 +290,15 @@ def start_run(
     if not experiment:
         raise HTTPException(status_code=404,detail="Experiment not found")
     
-    run = (db.query(Run).filter(Run.id == run_id,Run.experiment_id == experiment_id).first())
+    run = (
+        db.query(Run)
+        .options(joinedload(Run.dataset_version))
+        .filter(
+            Run.id == run_id,
+            Run.experiment_id == experiment_id
+        )
+        .first()
+    )
 
     if not run:
         raise HTTPException(status_code=404,detail="Run not found")
@@ -266,7 +337,15 @@ def complete_run(
     if not experiment:
         raise HTTPException(status_code=404,detail="Experiment not found")
     
-    run = (db.query(Run).filter(Run.id == run_id,Run.experiment_id == experiment_id).first())
+    run = (
+        db.query(Run)
+        .options(joinedload(Run.dataset_version))
+        .filter(
+            Run.id == run_id,
+            Run.experiment_id == experiment_id
+        )
+        .first()
+    )
 
     if not run:
         raise HTTPException(status_code=404,detail="Run not found")
