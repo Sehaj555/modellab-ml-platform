@@ -24,7 +24,7 @@ def read_me(current_user: User = Depends(get_current_user)):
 @router.post("/register", response_model=UserResponse)
 def register_user(
     user: UserCreate, 
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db)  # dependency injection
 ):
     existing_user=db.query(User).filter(User.email==user.email).first()
     if existing_user:

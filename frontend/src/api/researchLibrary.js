@@ -7,18 +7,24 @@ export const researchLibraryApi = {
   },
 
   uploadDocument: async (title, file) => {
-    const formData = new FormData();
-    formData.append('title', title);
-    formData.append('file', file);
+  const formData = new FormData();
 
-    const response = await apiClient.post(
-      '/research-library/upload',
-      formData,
-      { timeout: 180000 }
-    );
-    return response.data;
-  },
+  formData.append('title', title);
+  formData.append('file', file);
 
+  const response = await apiClient.post(
+    '/research-library/upload',
+    formData,
+    {
+      timeout: 180000,
+      headers: {
+        'Content-Type': undefined,
+      },
+    }
+  );
+
+  return response.data;
+},
   getDocument: async (id) => {
     const response = await apiClient.get(`/research-library/${id}`);
     return response.data;

@@ -9,6 +9,7 @@ from app.models.user import User
 from app.core.security import SECRET_KEY, ALGORITHM
 
 
+# tells fastapi to expect a bearer token in http authorization header, extract tokenn and provide it to dependency
 oauth2_scheme=OAuth2PasswordBearer(
     tokenUrl="/api/v1/auth/login"
 )

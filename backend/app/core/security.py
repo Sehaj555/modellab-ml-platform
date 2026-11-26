@@ -33,12 +33,16 @@ def verify_password(password: str, hashed_password: str) -> bool:
 # User logs in -> userid=1 -> data={"sub": "1"} -> add expiration -> {"sub": "1", "exp": ...} -> Sign using SECRET_KEY + HS256
 # -> JWT token -> client recieves token 
 def create_access_token(data: dict) -> str:
+    # copy payload
     to_encode = data.copy()
 
+
+    # set expiration
     expire = datetime.now(timezone.utc) + timedelta(
         minutes=ACCESS_TOKEN_EXPIRE_MINUTES
     )
 
+    # add expiration to the payload
     to_encode.update({"exp": expire})
 
 # jwt= JSON web token - digital temporary access pass
