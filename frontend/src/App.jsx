@@ -15,6 +15,7 @@ import { ComparePage } from './pages/ComparePage';
 import { FeaturesPage } from './pages/FeaturesPage';
 import { BenchmarkingPage } from './pages/BenchmarkingPage';
 import { DocumentationPage } from './pages/DocumentationPage';
+import { ResearchLibraryPage } from './pages/ResearchLibraryPage';
 
 // Protected Route Guard
 const ProtectedRoute = ({ children }) => {
@@ -95,6 +96,7 @@ export default function App() {
               <Route path="runs" element={<RunsPage />} />
               <Route path="model-versions" element={<ModelVersionsPage />} />
               <Route path="compare" element={<ComparePage />} />
+              <Route path="research-library" element={<ResearchLibraryPage />} />
             </Route>
 
             {/* Fallback */}

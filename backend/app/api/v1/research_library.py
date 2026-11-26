@@ -1,9 +1,8 @@
-
 from pathlib import Path
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.database.session import get_db
 from app.core.dependency import get_current_user
@@ -11,11 +10,19 @@ from app.core.dependency import get_current_user
 from app.models.user import User
 from app.models.research_document import ResearchDocument
 
-from app.schemas.research_document import ResearchDocumentUploadResponse
+from app.schemas.research_document import (
+    ResearchDocumentUploadResponse,
+    ResearchDocumentResponse
+)
+
+from app.schemas.research_question import (
+    ResearchQuestionRequest,
+    ResearchQuestionResponse
+)
 
 from app.services.research_library.ingestion_service import process_document
-
-
+from app.services.research_library.rag_service import retrieve_relevant_chunks
+from app.services.research_library.rag_generation_service import generate_rag_answer
 # --------------------------------------------------
 # CONFIGURATION
 # --------------------------------------------------
@@ -116,3 +123,177 @@ def upload_research_document(
 
     finally:
         file.file.close()
+
+
+
+# --------------------------------------------------
+# GET ALL RESEARCH DOCUMENTS
+# --------------------------------------------------
+
+@router.get(
+    "/",
+    response_model=list[ResearchDocumentResponse]
+)
+def get_research_documents(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+
+    documents = (
+        db.query(ResearchDocument)
+        .options(selectinload(ResearchDocument.key_points))
+        .filter(ResearchDocument.owner_id == current_user.id)
+        .order_by(ResearchDocument.created_at.desc())
+        .all()
+    )
+
+    return documents
+
+
+
+# --------------------------------------------------
+# GET SINGLE RESEARCH DOCUMENT
+# --------------------------------------------------
+
+@router.get(
+    "/{document_id}",
+    response_model=ResearchDocumentResponse
+)
+def get_research_document(
+    document_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+
+    document = (
+        db.query(ResearchDocument)
+        .options(selectinload(ResearchDocument.key_points))
+        .filter(
+            ResearchDocument.id == document_id,
+            ResearchDocument.owner_id == current_user.id
+        )
+        .first()
+    )
+
+    if not document:
+        raise HTTPException(
+            status_code=404,
+            detail="Research document not found."
+        )
+
+    return document
+
+
+
+# --------------------------------------------------
+# DELETE RESEARCH DOCUMENT
+# --------------------------------------------------
+
+@router.delete("/{document_id}")
+def delete_research_document(
+    document_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+
+    document = (
+        db.query(ResearchDocument)
+        .filter(
+            ResearchDocument.id == document_id,
+            ResearchDocument.owner_id == current_user.id
+        )
+        .first()
+    )
+
+    if not document:
+        raise HTTPException(
+            status_code=404,
+            detail="Research document not found."
+        )
+
+    file_path = Path(document.file_path)
+
+    try:
+        db.delete(document)
+        db.commit()
+
+        if file_path.exists():
+            file_path.unlink()
+
+        return {
+            "message": "Research document deleted successfully.",
+            "document_id": document_id
+        }
+
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to delete research document."
+        )
+
+
+@router.post("/{document_id}/ask", response_model=ResearchQuestionResponse)
+def ask_research_document(
+    document_id: int,
+    request: ResearchQuestionRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    # Verify that the document belongs to the authenticated user
+    document = (
+        db.query(ResearchDocument)
+        .filter(
+            ResearchDocument.id == document_id,
+            ResearchDocument.owner_id == current_user.id
+        )
+        .first()
+    )
+
+    if not document:
+        raise HTTPException(
+            status_code=404,
+            detail="Research document not found."
+        )
+
+    if document.status != "COMPLETED":
+        raise HTTPException(
+            status_code=400,
+            detail="Research document is not ready for questioning."
+        )
+
+    try:
+        # Stage 1: Retrieve relevant chunks
+        retrieved_chunks = retrieve_relevant_chunks(
+            db=db,
+            document_id=document_id,
+            question=request.question,
+            top_k=5
+        )
+
+        # Stage 2: Generate an answer using retrieved context
+        answer = generate_rag_answer(
+            question=request.question,
+            retrieved_chunks=retrieved_chunks
+        )
+
+        # Stage 3: Prepare source references
+        sources = [
+            {
+                "page_number": chunk["page_number"],
+                "chunk_index": chunk["chunk_index"]
+            }
+            for chunk in retrieved_chunks
+        ]
+
+        return {
+            "question": request.question,
+            "answer": answer,
+            "sources": sources
+        }
+
+    except RuntimeError as e:
+        raise HTTPException(
+            status_code=503,
+            detail=str(e)
+        )

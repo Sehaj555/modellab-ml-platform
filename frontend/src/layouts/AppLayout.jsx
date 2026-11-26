@@ -7,6 +7,7 @@ import { Logo } from '../components/common/Logo';
 const links = [
   ['/', 'Workspace', true],
   ['/projects', 'Projects'],
+  ['/research-library', 'Research Library'],
 ];
 
 export const AppLayout = () => {
