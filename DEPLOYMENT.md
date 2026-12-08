@@ -30,29 +30,24 @@ Browser / Python SDK
 
 ## 2. One-Click Blueprint Deployment (`render.yaml`)
 
+[`render.yaml`](./render.yaml) is pre-configured for **Render's $0 Free Tier** (no credit card required):
+- `modellab-db` (`plan: free` Managed PostgreSQL — note Render free Postgres expires after 30 days unless upgraded)
+- `modellab-redis` (`plan: free` Render Key Value)
+- `modellab-api` (`plan: free` FastAPI Web Service — runs `alembic upgrade head && uvicorn ...` at startup and executes PDF indexing asynchronously via `BackgroundTasks` with `CELERY_ENABLED=false`)
+- `modellab-web` (Free React Static Site)
+
+> **Optional Dedicated Paid Celery Worker:** On higher-traffic production deployments (Render `starter`+ plan), add a `type: worker` service running `celery -A app.celery_app:celery_app worker --loglevel=info --concurrency=2` and set `CELERY_ENABLED=true`, `CELERY_BROKER_URL`, and `CELERY_RESULT_BACKEND` on both `modellab-api` and `modellab-worker`.
+
 1. Push this repository to GitHub (verify `.env`, `storage/`, `node_modules/`, and `myenv/` are ignored by `.gitignore`).
 2. In the Render Dashboard, click **New → Blueprint** and connect your GitHub repository.
-3. Render automatically reads [`render.yaml`](./render.yaml) and provisions all 5 services:
-   - `modellab-db` (PostgreSQL)
-   - `modellab-redis` (Render Key Value)
-   - `modellab-api` (FastAPI Web Service)
-   - `modellab-worker` (Celery Background Worker)
-   - `modellab-web` (React Static Site)
-4. **Enable `pgvector` before the first migration** (one-time step on a fresh PostgreSQL database):
-   Connect to `modellab-db` using Render's **PSQL Command** and execute:
-   ```sql
-   CREATE EXTENSION IF NOT EXISTS vector;
-   ```
-5. Fill in the prompted `sync: false` secrets in Render:
+3. Fill in the prompted `sync: false` secrets in Render:
    - On **`modellab-api`**:
      - `CORS_ORIGINS` = `https://<your-modellab-web>.onrender.com`
      - `GOOGLE_API_KEY` = your Gemini API key
      - `GROQ_API_KEY` = your Groq API key
-   - On **`modellab-worker`**:
-     - `GOOGLE_API_KEY` = your Gemini API key
-     - `GROQ_API_KEY` = your Groq API key
    - On **`modellab-web`**:
      - `VITE_API_URL` = `https://<your-modellab-api>.onrender.com/api/v1`
+4. `alembic upgrade head` automatically runs `CREATE EXTENSION IF NOT EXISTS vector` and applies all migrations on startup. *(If your Render Postgres user lacks extension privileges, run `CREATE EXTENSION IF NOT EXISTS vector;` once in Render's PSQL shell and redeploy `modellab-api`.)*
 
 ---
 
