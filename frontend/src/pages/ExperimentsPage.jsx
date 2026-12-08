@@ -1,19 +1,30 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useOutletContext } from 'react-router-dom';
+import {
+  FlaskConical,
+  Plus,
+  Trash2,
+  ArrowUpRight,
+  FolderGit2,
+  Play,
+} from 'lucide-react';
 import { projectsApi } from '../api/projects';
 import { experimentsApi } from '../api/experiments';
 import { runsApi } from '../api/runs';
 import { useToast } from '../context/ToastContext';
+import { useMilo } from '../context/MiloContext';
 import { Modal } from '../components/common/Modal';
 import { ConfirmModal } from '../components/common/ConfirmModal';
 import { EmptyState } from '../components/common/EmptyState';
 import { SkeletonCardList } from '../components/common/LoadingSkeleton';
-import { FlaskConical, Plus, Trash2, ChevronRight, FolderGit2 } from 'lucide-react';
 import { useDemoGuard } from '../hooks/useDemoGuard';
+
+const ORBIT_ACCENTS = ['#A78BFA', '#B7FF4A', '#6EE7E0', '#FFB4A2'];
 
 export const ExperimentsPage = () => {
   const navigate = useNavigate();
   const toast = useToast();
+  const { setMiloContext } = useMilo();
   const { guardAction } = useDemoGuard();
   const { refreshIndex } = useOutletContext() || {};
 
@@ -30,58 +41,64 @@ export const ExperimentsPage = () => {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
 
-  const loadData = useCallback(async () => {
-    try {
-      setLoading(true);
-      const projList = await projectsApi.getProjects();
-      setProjects(projList);
-
-      const activeProjId = selectedProjectId || (projList.length > 0 ? projList[0].id : null);
-      if (activeProjId) {
-        setSelectedProjectId(activeProjId);
-        const expList = await experimentsApi.getExperiments(activeProjId);
-        setExperiments(expList);
-
-        const counts = {};
-        await Promise.all(
-          expList.map(async (exp) => {
-            try {
-              const runs = await runsApi.getRuns(exp.id);
-              counts[exp.id] = runs.length;
-            } catch {}
-          })
-        );
-        setRunCounts(counts);
-      } else {
-        setExperiments([]);
-      }
-    } catch (err) {
-      toast.error(err.message || 'Failed to load experiments');
-    } finally {
-      setLoading(false);
+  const loadExperimentsForProject = useCallback(async (projId) => {
+    if (!projId) {
+      setExperiments([]);
+      return;
     }
-  }, [selectedProjectId, toast]);
+    const expList = await experimentsApi.getExperiments(projId);
+    setExperiments(expList);
+
+    const counts = {};
+    await Promise.all(
+      expList.map(async (exp) => {
+        try {
+          const runs = await runsApi.getRuns(exp.id);
+          counts[exp.id] = runs.length;
+        } catch {}
+      })
+    );
+    setRunCounts(counts);
+  }, []);
 
   useEffect(() => {
-    loadData();
-  }, [loadData, refreshIndex]);
+    let mounted = true;
+    setLoading(true);
+    projectsApi
+      .getProjects()
+      .then(async (projList) => {
+        if (!mounted) return;
+        setProjects(projList);
+        const activeId = selectedProjectId || (projList[0] ? String(projList[0].id) : '');
+        setSelectedProjectId(activeId);
+        if (activeId) {
+          const p = projList.find((x) => String(x.id) === String(activeId));
+          setMiloContext({
+            contextType: 'project',
+            contextId: Number(activeId),
+            label: p?.name || `Project #${activeId}`,
+          });
+          await loadExperimentsForProject(activeId);
+        }
+      })
+      .catch((err) => toast.error(err.message || 'Failed to load experiments'))
+      .finally(() => mounted && setLoading(false));
+    return () => {
+      mounted = false;
+    };
+  }, [refreshIndex]);
 
   const handleProjectChange = async (newProjId) => {
     setSelectedProjectId(newProjId);
+    const p = projects.find((x) => String(x.id) === String(newProjId));
+    setMiloContext({
+      contextType: 'project',
+      contextId: Number(newProjId),
+      label: p?.name || `Project #${newProjId}`,
+    });
     try {
       setLoading(true);
-      const expList = await experimentsApi.getExperiments(newProjId);
-      setExperiments(expList);
-      const counts = {};
-      await Promise.all(
-        expList.map(async (exp) => {
-          try {
-            const runs = await runsApi.getRuns(exp.id);
-            counts[exp.id] = runs.length;
-          } catch {}
-        })
-      );
-      setRunCounts(counts);
+      await loadExperimentsForProject(newProjId);
     } catch {
       toast.error('Failed to load experiments');
     } finally {
@@ -92,17 +109,16 @@ export const ExperimentsPage = () => {
   const handleCreate = async (e) => {
     e.preventDefault();
     if (!form.name.trim() || !selectedProjectId) return;
-
     try {
       setIsSubmitting(true);
       await experimentsApi.createExperiment(selectedProjectId, {
         name: form.name.trim(),
         description: form.description.trim() || null,
       });
-      toast.success('Experiment created successfully');
+      toast.success('Experiment created');
       setIsModalOpen(false);
       setForm({ name: '', description: '' });
-      loadData();
+      await loadExperimentsForProject(selectedProjectId);
     } catch (err) {
       toast.error(err.message || 'Failed to create experiment');
     } finally {
@@ -118,7 +134,7 @@ export const ExperimentsPage = () => {
       toast.success(`Experiment "${deleteTarget.name}" deleted`);
       setIsDeleteOpen(false);
       setDeleteTarget(null);
-      loadData();
+      await loadExperimentsForProject(selectedProjectId);
     } catch (err) {
       toast.error(err.message || 'Failed to delete experiment');
     } finally {
@@ -127,43 +143,51 @@ export const ExperimentsPage = () => {
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '28px' }}>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'flex-end',
+          flexWrap: 'wrap',
+          gap: '16px',
+        }}
+      >
         <div>
-          <h1 style={{ fontSize: '1.75rem', fontWeight: 800, color: '#1E1B4B', letterSpacing: '-0.02em' }}>
-            Experiment Pipelines
+          <span className="cosmic-pill">EXPERIMENT PIPELINES</span>
+          <h1 className="font-display" style={{ fontSize: 'clamp(1.75rem, 3vw, 2.3rem)', marginTop: 12 }}>
+            Experiments
           </h1>
-          <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
-            Structured experiment configurations, hypotheses, and iteration setups
+          <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', marginTop: 5 }}>
+            Organize hypotheses and jump straight into any project&apos;s orbital universe.
           </p>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
           {projects.length > 0 && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Project:</span>
-              <select
-                className="input-base"
-                style={{ width: 'auto', padding: '6px 12px' }}
-                value={selectedProjectId}
-                onChange={(e) => handleProjectChange(e.target.value)}
-              >
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id} style={{ background: 'var(--card)', color: 'var(--text-main)' }}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <select
+              aria-label="Select project"
+              className="input-base"
+              style={{ width: 'auto', minWidth: 190, borderRadius: '9999px', padding: '8px 16px' }}
+              value={selectedProjectId}
+              onChange={(e) => handleProjectChange(e.target.value)}
+            >
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
           )}
 
           <button
-            onClick={guardAction(() => setIsModalOpen(true), 'Please log in to create experiments.')}
-            className="btn btn-primary btn-sm"
+            type="button"
+            onClick={guardAction(() => setIsModalOpen(true), 'Please sign in to create experiments.')}
+            className="btn btn-primary"
             disabled={!selectedProjectId}
           >
             <Plus size={15} />
-            New Experiment
+            <span>New Experiment</span>
           </button>
         </div>
       </div>
@@ -174,144 +198,151 @@ export const ExperimentsPage = () => {
         <EmptyState
           icon={FolderGit2}
           title="No projects found"
-          description="Create a project first before establishing experiment workflows."
+          description="Create a project first before setting up experiments."
           actionLabel="Create Project"
-          onAction={guardAction(() => navigate('/projects?create=true'), 'Please log in to create a project.')}
+          onAction={guardAction(() => navigate('/projects?create=true'), 'Please sign in to create a project.')}
         />
       ) : experiments.length === 0 ? (
         <EmptyState
           icon={FlaskConical}
           title="No experiments in this project"
-          description="Create your first experiment to start tracking model runs and hyperparameters."
+          description="Create your first experiment to place a new planet into this project's orbital universe."
           actionLabel="New Experiment"
-          onAction={guardAction(() => setIsModalOpen(true), 'Please log in to create experiments.')}
+          onAction={guardAction(() => setIsModalOpen(true), 'Please sign in to create experiments.')}
         />
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: '20px' }}>
-          {experiments.map((exp) => (
-            <div
-              key={exp.id}
-              className="card-surface card-hover"
-              onClick={() => navigate(`/projects/${selectedProjectId}?tab=experiments`)}
-              style={{
-                padding: '24px',
-                cursor: 'pointer',
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'space-between',
-                position: 'relative',
-                overflow: 'hidden',
-                backgroundColor: '#FFFFFF',
-              }}
-            >
-              {/* Top colored accent stripe */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(330px, 1fr))',
+            gap: '22px',
+          }}
+        >
+          {experiments.map((exp, idx) => {
+            const accent = ORBIT_ACCENTS[idx % ORBIT_ACCENTS.length];
+            return (
               <div
-                style={{
-                  position: 'absolute',
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  height: 3,
-                  background: 'linear-gradient(90deg, #4F46E5 0%, #2563EB 50%, #7C3AED 100%)',
+                key={exp.id}
+                role="button"
+                tabIndex={0}
+                className="cosmic-panel card-hover"
+                onClick={() => navigate(`/projects/${selectedProjectId}`)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    navigate(`/projects/${selectedProjectId}`);
+                  }
                 }}
-              />
-
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '16px' }}>
-                  <div
-                    style={{
-                      width: 42,
-                      height: 42,
-                      borderRadius: '10px',
-                      background: 'linear-gradient(135deg, #EEF2FF 0%, #E0E7FF 100%)',
-                      border: '1px solid #C7D2FE',
-                      color: '#4F46E5',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    <FlaskConical size={20} />
-                  </div>
-
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      guardAction(() => {
-                        setDeleteTarget(exp);
-                        setIsDeleteOpen(true);
-                      }, 'Please log in to delete experiments.')();
-                    }}
-                    className="btn-icon"
-                    style={{ color: '#DC2626', padding: '6px' }}
-                    title="Delete Experiment"
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-
-                <h3 style={{ fontSize: '1.12rem', fontWeight: 800, color: '#1E1B4B', marginBottom: '8px', letterSpacing: '-0.01em' }}>
-                  {exp.name}
-                </h3>
-
-                <p
-                  style={{
-                    fontSize: '0.825rem',
-                    color: 'var(--text-secondary)',
-                    lineHeight: 1.5,
-                    minHeight: '2.8em',
-                    display: '-webkit-box',
-                    WebkitLineClamp: 2,
-                    WebkitBoxOrient: 'vertical',
-                    overflow: 'hidden',
-                  }}
-                >
-                  {exp.description || 'No description provided.'}
-                </p>
-              </div>
-
-              <div
                 style={{
+                  padding: '24px',
+                  cursor: 'pointer',
                   display: 'flex',
+                  flexDirection: 'column',
                   justifyContent: 'space-between',
-                  alignItems: 'center',
-                  paddingTop: '16px',
-                  marginTop: '16px',
-                  borderTop: '1px solid rgba(203, 213, 225, 0.45)',
-                  fontSize: '0.78rem',
+                  gap: '18px',
                 }}
               >
-                <span style={{ color: 'var(--text-muted)' }}>
-                  <strong style={{ color: 'var(--text-main)' }}>{runCounts[exp.id] || 0}</strong> runs logged
-                </span>
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 }}>
+                    <div
+                      style={{
+                        width: 42,
+                        height: 42,
+                        borderRadius: '12px',
+                        background: `${accent}1A`,
+                        border: `1px solid ${accent}44`,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <FlaskConical size={19} color={accent} />
+                    </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: '4px', color: 'var(--violet-ink)', fontWeight: 700 }}>
-                  <span>Open Pipeline</span>
-                  <ChevronRight size={14} color="var(--violet-ink)" />
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        guardAction(() => {
+                          setDeleteTarget(exp);
+                          setIsDeleteOpen(true);
+                        }, 'Please sign in to delete experiments.')();
+                      }}
+                      className="btn-icon"
+                      style={{ color: 'var(--coral)', width: 30, height: 30 }}
+                      title="Delete experiment"
+                      aria-label={`Delete ${exp.name}`}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+
+                  <h2 className="font-display" style={{ fontSize: '1.16rem', color: 'var(--off-white)', marginBottom: 8 }}>
+                    {exp.name}
+                  </h2>
+
+                  <p
+                    style={{
+                      fontSize: '0.84rem',
+                      color: 'var(--text-secondary)',
+                      lineHeight: 1.55,
+                      minHeight: '2.8em',
+                      display: '-webkit-box',
+                      WebkitLineClamp: 2,
+                      WebkitBoxOrient: 'vertical',
+                      overflow: 'hidden',
+                    }}
+                  >
+                    {exp.description || 'Active experiment pipeline.'}
+                  </p>
+                </div>
+
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    paddingTop: '14px',
+                    borderTop: '1px solid var(--glass-border)',
+                    fontSize: '0.78rem',
+                  }}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--text-secondary)' }}>
+                    <Play size={12} color="var(--cyan)" />
+                    <strong className="font-mono" style={{ color: 'var(--off-white)' }}>
+                      {runCounts[exp.id] || 0}
+                    </strong>{' '}
+                    runs logged
+                  </span>
+
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: 'var(--lime)', fontWeight: 600 }}>
+                    <span>Open Universe</span>
+                    <ArrowUpRight size={14} />
+                  </span>
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
-      {/* Create Experiment Modal */}
       <Modal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         title="Create Experiment"
-        subtitle="Initialize an experiment pipeline in the selected project"
+        subtitle="Add a new experiment planet to the selected project."
       >
-        <form onSubmit={handleCreate} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <form onSubmit={handleCreate} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div>
-            <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '6px' }}>
+            <label htmlFor="exp-pg-name" style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 6 }}>
               Experiment Name *
             </label>
             <input
+              id="exp-pg-name"
               type="text"
               required
               className="input-base"
-              placeholder="e.g. Baseline Logistic vs Tree Ensemble"
+              placeholder="e.g. ResNet50 Augmentation Study"
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
               autoFocus
@@ -319,36 +350,36 @@ export const ExperimentsPage = () => {
           </div>
 
           <div>
-            <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '6px' }}>
-              Description
+            <label htmlFor="exp-pg-desc" style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 6 }}>
+              Hypothesis / Notes
             </label>
             <textarea
+              id="exp-pg-desc"
               className="input-base"
               rows={3}
-              placeholder="Describe research goals, model configurations..."
+              placeholder="Describe what you are comparing…"
               value={form.description}
               onChange={(e) => setForm({ ...form, description: e.target.value })}
             />
           </div>
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', marginTop: '12px' }}>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
             <button type="button" onClick={() => setIsModalOpen(false)} className="btn btn-secondary">
               Cancel
             </button>
             <button type="submit" className="btn btn-primary" disabled={isSubmitting || !form.name.trim()}>
-              {isSubmitting ? 'Creating...' : 'Create Experiment'}
+              {isSubmitting ? 'Creating…' : 'Create Experiment'}
             </button>
           </div>
         </form>
       </Modal>
 
-      {/* Delete confirmation */}
       <ConfirmModal
         isOpen={isDeleteOpen}
         onClose={() => setIsDeleteOpen(false)}
         onConfirm={handleDelete}
         title="Delete Experiment"
-        message={`Are you sure you want to delete experiment "${deleteTarget?.name}"? All runs within will be removed.`}
+        message={`Delete "${deleteTarget?.name}" and all runs inside it?`}
         confirmText="Delete Experiment"
         isLoading={isSubmitting}
       />

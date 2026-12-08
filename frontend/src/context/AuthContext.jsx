@@ -3,12 +3,30 @@ import { authApi } from '../api/auth';
 
 const AuthContext = createContext(null);
 
-export const AuthProvider = ({ children }) => {
-  const [token, setToken] = useState(() => localStorage.getItem('modellab_token'));
-  const [user, setUser] = useState(() => {
+const readStoredToken = () => {
+  const saved = localStorage.getItem('modellab_token');
+  // Purge any legacy demo-preview token left over from earlier builds
+  if (saved === 'demo-preview-jwt-token') {
+    localStorage.removeItem('modellab_token');
+    localStorage.removeItem('modellab_user');
+    return null;
+  }
+  return saved;
+};
+
+const readStoredUser = () => {
+  if (!readStoredToken()) return null;
+  try {
     const saved = localStorage.getItem('modellab_user');
     return saved ? JSON.parse(saved) : null;
-  });
+  } catch {
+    return null;
+  }
+};
+
+export const AuthProvider = ({ children }) => {
+  const [token, setToken] = useState(readStoredToken);
+  const [user, setUser] = useState(readStoredUser);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -43,16 +61,6 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const loginDemo = () => {
-    const demoToken = 'demo-preview-jwt-token';
-    const demoUser = { email: 'sehaj@modellab.ai', username: 'Sehaj' };
-    setToken(demoToken);
-    setUser(demoUser);
-    localStorage.setItem('modellab_token', demoToken);
-    localStorage.setItem('modellab_user', JSON.stringify(demoUser));
-    return { success: true };
-  };
-
   const register = async (email, password) => {
     setLoading(true);
     localStorage.removeItem('modellab_token');
@@ -75,11 +83,9 @@ export const AuthProvider = ({ children }) => {
   const value = {
     user,
     token,
-    isDemo: token === 'demo-preview-jwt-token',
     isAuthenticated: Boolean(token),
     loading,
     login,
-    loginDemo,
     register,
     logout,
   };

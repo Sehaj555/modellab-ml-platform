@@ -1,53 +1,58 @@
-from pwdlib import PasswordHash
-from datetime import datetime, timezone, timedelta
+import hashlib
+import os
+import secrets
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import jwt
+from dotenv import load_dotenv
 from pwdlib import PasswordHash
 
-password_hash=PasswordHash.recommended()
-
-import os
-from dotenv import load_dotenv
-
+_BASE_DIR = Path(__file__).resolve().parents[3]
+load_dotenv(dotenv_path=_BASE_DIR / ".env")
 load_dotenv()
 
+password_hash = PasswordHash.recommended()
+
 SECRET_KEY = os.getenv("SECRET_KEY")
-ALGORITHM = os.getenv("ALGORITHM")
-ACCESS_TOKEN_EXPIRE_MINUTES = int(
-    os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "30")
-)
+if not SECRET_KEY:
+    raise RuntimeError("SECRET_KEY environment variable must be set.")
+
+ALGORITHM = os.getenv("ALGORITHM") or "HS256"
+ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "60"))
+
+API_KEY_PREFIX = "mlk_"
 
 
-# Converts the user's plain password into a secure hash before storing it in PostgreSQL.
-# even if someone gets access to the db, they should'nt get access to the password
-def hash_password(password:str)->str:
-    return  password_hash.hash(password)
+def hash_password(password: str) -> str:
+    return password_hash.hash(password)
 
 
-# checks a login password against the stored hash
-# actual password should never be stored in db
 def verify_password(password: str, hashed_password: str) -> bool:
     return password_hash.verify(password, hashed_password)
 
 
-# User logs in -> userid=1 -> data={"sub": "1"} -> add expiration -> {"sub": "1", "exp": ...} -> Sign using SECRET_KEY + HS256
-# -> JWT token -> client recieves token 
-def create_access_token(data: dict) -> str:
-    # copy payload
+def create_access_token(data: dict, expires_delta: timedelta | None = None) -> str:
     to_encode = data.copy()
-
-
-    # set expiration
-    expire = datetime.now(timezone.utc) + timedelta(
-        minutes=ACCESS_TOKEN_EXPIRE_MINUTES
+    expire = datetime.now(timezone.utc) + (
+        expires_delta or timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     )
-
-    # add expiration to the payload
     to_encode.update({"exp": expire})
+    return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
-# jwt= JSON web token - digital temporary access pass
-    return jwt.encode(
-        to_encode,
-        SECRET_KEY,
-        algorithm=ALGORITHM
-    )
+
+def generate_api_key() -> tuple[str, str, str]:
+    """
+    Generate a new ModelLab SDK API key.
+    Returns: (plaintext_key, key_prefix, sha256_hash)
+    Plaintext key is returned ONCE to the user and never stored in plaintext.
+    """
+    raw = secrets.token_urlsafe(32)
+    plaintext = f"{API_KEY_PREFIX}{raw}"
+    prefix = plaintext[:12]
+    key_hash = hash_api_key(plaintext)
+    return plaintext, prefix, key_hash
+
+
+def hash_api_key(raw_key: str) -> str:
+    return hashlib.sha256(raw_key.encode("utf-8")).hexdigest()

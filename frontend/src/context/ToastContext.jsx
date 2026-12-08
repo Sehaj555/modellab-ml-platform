@@ -10,31 +10,35 @@ export const ToastProvider = ({ children }) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  const addToast = useCallback(({ type = 'info', title, message, duration = 4000 }) => {
-    const id = Date.now() + Math.random().toString(36).substring(2, 9);
-    const newToast = { id, type, title, message };
+  const addToast = useCallback(
+    ({ type = 'info', title, message, duration = 4200 }) => {
+      const id = Date.now() + Math.random().toString(36).substring(2, 9);
+      const newToast = { id, type, title, message };
 
-    setToasts((prev) => [...prev, newToast]);
+      setToasts((prev) => [...prev, newToast]);
 
-    if (duration > 0) {
-      setTimeout(() => {
-        removeToast(id);
-      }, duration);
-    }
-    return id;
-  }, [removeToast]);
+      if (duration > 0) {
+        setTimeout(() => {
+          removeToast(id);
+        }, duration);
+      }
+      return id;
+    },
+    [removeToast]
+  );
 
   const toast = {
     success: (message, title = 'Success') => addToast({ type: 'success', title, message }),
     error: (message, title = 'Error') => addToast({ type: 'error', title, message }),
-    info: (message, title = 'Information') => addToast({ type: 'info', title, message }),
+    info: (message, title = 'ModelLab') => addToast({ type: 'info', title, message }),
   };
 
   return (
     <ToastContext.Provider value={toast}>
       {children}
-      {/* Toast Notification Container */}
       <div
+        role="status"
+        aria-live="polite"
         style={{
           position: 'fixed',
           bottom: '24px',
@@ -43,7 +47,7 @@ export const ToastProvider = ({ children }) => {
           display: 'flex',
           flexDirection: 'column',
           gap: '10px',
-          maxWidth: '400px',
+          maxWidth: '390px',
           width: 'calc(100% - 48px)',
           pointerEvents: 'none',
         }}
@@ -53,45 +57,54 @@ export const ToastProvider = ({ children }) => {
             key={t.id}
             style={{
               pointerEvents: 'auto',
-              background: '#131926',
+              background: 'rgba(17, 19, 30, 0.94)',
+              backdropFilter: 'blur(18px)',
               border: `1px solid ${
                 t.type === 'success'
-                  ? 'rgba(47, 158, 107, 0.5)'
+                  ? 'rgba(183, 255, 74, 0.36)'
                   : t.type === 'error'
-                  ? 'rgba(239, 68, 68, 0.4)'
-                  : 'rgba(107,75,255, 0.45)'
+                  ? 'rgba(251, 113, 133, 0.42)'
+                  : 'rgba(167, 139, 250, 0.36)'
               }`,
-              borderRadius: '10px',
-              padding: '12px 16px',
-              boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.6)',
+              borderRadius: '14px',
+              padding: '13px 16px',
+              boxShadow: '0 16px 40px -10px rgba(0, 0, 0, 0.78)',
               display: 'flex',
               alignItems: 'flex-start',
               gap: '12px',
-              animation: 'toastSlideIn 0.25s cubic-bezier(0.16, 1, 0.3, 1)',
-              transition: 'all 0.2s ease',
+              animation: 'toastSlideIn 0.25s cubic-bezier(0.22, 1, 0.36, 1)',
             }}
           >
             <div style={{ marginTop: '2px', flexShrink: 0 }}>
-              {t.type === 'success' && <CheckCircle2 size={18} color="#7BC8A4" />}
-              {t.type === 'error' && <AlertCircle size={18} color="#ef4444" />}
-              {t.type === 'info' && <Info size={18} color="var(--violet-ink)" />}
+              {t.type === 'success' && <CheckCircle2 size={18} color="#B7FF4A" />}
+              {t.type === 'error' && <AlertCircle size={18} color="#FB7185" />}
+              {t.type === 'info' && <Info size={18} color="#6EE7E0" />}
             </div>
             <div style={{ flex: 1, minWidth: 0 }}>
               {t.title && (
-                <div style={{ fontWeight: 600, fontSize: '0.85rem', color: '#f1f5f9' }}>
+                <div style={{ fontWeight: 600, fontSize: '0.84rem', color: '#F5F7FF' }}>
                   {t.title}
                 </div>
               )}
-              <div style={{ fontSize: '0.8rem', color: '#94a3b8', marginTop: '2px', wordBreak: 'break-word' }}>
+              <div
+                style={{
+                  fontSize: '0.8rem',
+                  color: '#A6AEC9',
+                  marginTop: '2px',
+                  wordBreak: 'break-word',
+                }}
+              >
                 {t.message}
               </div>
             </div>
             <button
+              type="button"
               onClick={() => removeToast(t.id)}
+              aria-label="Dismiss notification"
               style={{
                 background: 'transparent',
                 border: 'none',
-                color: '#64748b',
+                color: '#707896',
                 cursor: 'pointer',
                 padding: '2px',
                 display: 'flex',

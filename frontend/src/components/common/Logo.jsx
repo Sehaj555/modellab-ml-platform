@@ -1,39 +1,34 @@
 import React from 'react';
 
-// Mark: a loss curve settling into its minimum, rendered in scientific indigo and cyan.
-export const Logo = ({ size = 28, animated = false }) => (
+// Cosmic ModelLab emblem: luminous four-point star with electric lime core
+export const Logo = ({ size = 28 }) => (
   <svg
     width={size}
     height={size}
     viewBox="0 0 32 32"
     role="img"
-    aria-label="modellab logo"
+    aria-label="ModelLab logo"
     style={{ flexShrink: 0, verticalAlign: 'middle' }}
   >
     <defs>
-      <linearGradient id="ml-logo-bg" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stopColor="#4F46E5" />
-        <stop offset="100%" stopColor="#2563EB" />
+      <linearGradient id="ml-star-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stopColor="#C4B5FD" />
+        <stop offset="55%" stopColor="#A78BFA" />
+        <stop offset="100%" stopColor="#6EE7E0" />
       </linearGradient>
     </defs>
-    <rect width="32" height="32" rx="8" fill="url(#ml-logo-bg)" />
+    <rect
+      width="32"
+      height="32"
+      rx="9"
+      fill="#11131E"
+      stroke="rgba(167,139,250,0.32)"
+      strokeWidth="1"
+    />
     <path
-      className={animated ? 'logo-draw' : undefined}
-      d="M6 9C11 9 12 22 20 22H26"
-      pathLength="1"
-      fill="none"
-      stroke="#FFFFFF"
-      strokeWidth="2.6"
-      strokeLinecap="round"
+      d="M16 5.2L18.9 13.1L26.8 16L18.9 18.9L16 26.8L13.1 18.9L5.2 16L13.1 13.1Z"
+      fill="url(#ml-star-grad)"
     />
-    <circle
-      className={animated ? 'logo-dot' : undefined}
-      cx="20"
-      cy="22"
-      r="3.2"
-      fill="#38BDF8"
-      stroke="#FFFFFF"
-      strokeWidth="1.5"
-    />
+    <circle cx="16" cy="16" r="2.2" fill="#B7FF4A" />
   </svg>
 );

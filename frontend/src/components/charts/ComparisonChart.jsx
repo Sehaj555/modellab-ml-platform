@@ -1,66 +1,116 @@
 import React, { useState } from 'react';
+import { formatMetricValue } from '../workspace/RunInspectorPanel';
 
-const RUN_COLORS = ['#4F46E5', '#2563EB', '#7C3AED', '#0284C7', '#059669', '#6366F1', '#3B82F6'];
+const BAR_COLORS = ['#A78BFA', '#B7FF4A', '#6EE7E0', '#FFB4A2', '#C4B5FD'];
 
-const Box = ({ height, children }) => (
-  <div style={{ padding: '40px 24px', height, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)', fontSize: '0.85rem', textAlign: 'center', background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 'var(--radius-md)' }}>
-    {children}
-  </div>
-);
-
-export const ComparisonChart = ({ runs = [], height = 320 }) => {
-  const [hoveredRunId, setHoveredRunId] = useState(null);
+export const ComparisonChart = ({
+  runs = [],
+  groups = null, // Optional pre-aggregated experiment groups: [{ id, label, metrics: { acc: 0.92 } }]
+  title = 'Experiment Comparison',
+  height = 250,
+}) => {
+  const [hoveredId, setHoveredId] = useState(null);
   const [tip, setTip] = useState(null);
 
-  if (!runs || runs.length === 0) {
+  const items =
+    groups && groups.length > 0
+      ? groups
+      : (runs || []).map((r) => ({
+          id: r.id || r.run_id,
+          label: `#${r.id || r.run_id} ${r.model_name || ''}`.trim(),
+          metrics: r.metrics || {},
+        }));
+
+  const metricKeys = Array.from(
+    new Set(
+      items.flatMap((it) =>
+        Object.keys(it.metrics || {}).filter((k) => !k.toLowerCase().includes('loss'))
+      )
+    )
+  ).slice(0, 5);
+
+  const fallbackKeys =
+    metricKeys.length > 0
+      ? metricKeys
+      : Array.from(new Set(items.flatMap((it) => Object.keys(it.metrics || {})))).slice(0, 5);
+
+  if (items.length === 0 || fallbackKeys.length === 0) {
     return (
-      <Box height={height}>
-        <span style={{ fontWeight: 600, color: 'var(--text-main)', marginBottom: 4 }}>No runs selected</span>
-        <span>Select at least one run above to compare metrics.</span>
-      </Box>
+      <div
+        className="cosmic-panel"
+        style={{
+          padding: '32px 24px',
+          minHeight: height + 70,
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          textAlign: 'center',
+          gap: 6,
+        }}
+      >
+        <div className="font-display" style={{ fontSize: '0.96rem', fontWeight: 600, color: 'var(--off-white)' }}>
+          {title}
+        </div>
+        <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', maxWidth: 280 }}>
+          Record comparable metrics across experiments or runs to inspect side-by-side performance.
+        </span>
+      </div>
     );
   }
 
-  const metricKeys = Array.from(new Set(runs.flatMap((r) => Object.keys(r.metrics || {}))));
-  if (metricKeys.length === 0) {
-    return <Box height={height}>The selected runs have no recorded metrics to compare.</Box>;
-  }
-
-  const pad = { top: 32, right: 28, bottom: 44, left: 52 };
-  const width = 800;
+  const pad = { top: 22, right: 18, bottom: 38, left: 46 };
+  const width = 560;
   const cw = width - pad.left - pad.right;
   const ch = height - pad.top - pad.bottom;
 
-  let maxVal = 1;
-  metricKeys.forEach((k) => runs.forEach((r) => {
-    const v = Number(r.metrics?.[k]) || 0;
-    if (v > maxVal) maxVal = v;
-  }));
-  const yMax = maxVal <= 1 ? 1.05 : maxVal * 1.12;
+  let maxVal = 0;
+  fallbackKeys.forEach((k) =>
+    items.forEach((it) => {
+      const v = Number(it.metrics?.[k]) || 0;
+      if (v > maxVal) maxVal = v;
+    })
+  );
+  const yMax = maxVal <= 1 ? 1.05 : maxVal * 1.15;
 
-  const groupW = cw / metricKeys.length;
-  const barW = Math.min(36, Math.max(16, (groupW * 0.72) / runs.length));
-  const showLabels = barW >= 42;
+  const groupW = cw / fallbackKeys.length;
+  const barW = Math.min(28, Math.max(10, (groupW * 0.72) / items.length));
 
   return (
-    <div style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 'var(--radius-md)', padding: '22px 26px', position: 'relative' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 14, marginBottom: 20 }}>
+    <div
+      className="cosmic-panel"
+      style={{ padding: '20px 22px', position: 'relative', display: 'flex', flexDirection: 'column', gap: '14px' }}
+    >
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
         <div>
-          <h4 style={{ fontSize: '1rem', fontWeight: 600, letterSpacing: '-0.02em' }}>Metrics by run</h4>
-          <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-            {runs.length} runs across {metricKeys.length} metrics
+          <h4 className="font-display" style={{ fontSize: '1rem', fontWeight: 600, color: 'var(--off-white)' }}>
+            {title}
+          </h4>
+          <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+            {items.length} {groups ? 'experiments' : 'runs'} · {fallbackKeys.length} metrics
           </span>
         </div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 12px' }}>
-          {runs.map((r, i) => {
-            const id = r.id || r.run_id;
-            const on = hoveredRunId === id;
+
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 10px' }}>
+          {items.map((it, idx) => {
+            const color = BAR_COLORS[idx % BAR_COLORS.length];
+            const active = hoveredId === it.id;
             return (
-              <div key={id || i} onMouseEnter={() => setHoveredRunId(id)} onMouseLeave={() => setHoveredRunId(null)}
-                style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.76rem', padding: '3px 7px', borderRadius: 3, cursor: 'pointer', background: on ? 'var(--bg-subtle)' : 'transparent' }}>
-                <span style={{ width: 9, height: 9, borderRadius: 2, background: RUN_COLORS[i % RUN_COLORS.length] }} />
-                <span style={{ fontWeight: 600 }}>#{id}</span>
-                <span style={{ color: 'var(--text-muted)' }}>({r.model_name || 'Model'})</span>
+              <div
+                key={it.id}
+                onMouseEnter={() => setHoveredId(it.id)}
+                onMouseLeave={() => setHoveredId(null)}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  fontSize: '0.72rem',
+                  color: active ? 'var(--off-white)' : 'var(--text-secondary)',
+                  cursor: 'pointer',
+                }}
+              >
+                <span style={{ width: 8, height: 8, borderRadius: 2, background: color }} />
+                <span>{it.label}</span>
               </div>
             );
           })}
@@ -68,47 +118,85 @@ export const ComparisonChart = ({ runs = [], height = 320 }) => {
       </div>
 
       <div style={{ position: 'relative', width: '100%', height }}>
-        <svg viewBox={`0 0 ${width} ${height}`} style={{ width: '100%', height: '100%', overflow: 'visible' }}
-          onMouseLeave={() => { setHoveredRunId(null); setTip(null); }}>
+        <svg
+          viewBox={`0 0 ${width} ${height}`}
+          style={{ width: '100%', height: '100%', overflow: 'visible' }}
+          onMouseLeave={() => {
+            setHoveredId(null);
+            setTip(null);
+          }}
+        >
           {[0, 0.25, 0.5, 0.75, 1].map((ratio, i) => {
             const y = pad.top + ch - ratio * ch;
             return (
               <g key={i}>
-                <line x1={pad.left} y1={y} x2={width - pad.right} y2={y} stroke="#CBC7BB" strokeDasharray="3 3" />
-                <text x={pad.left - 10} y={y + 3.5} textAnchor="end" fontSize="10" fill="var(--text-muted)">
+                <line
+                  x1={pad.left}
+                  y1={y}
+                  x2={width - pad.right}
+                  y2={y}
+                  stroke="rgba(245, 247, 255, 0.08)"
+                  strokeDasharray="3 4"
+                />
+                <text
+                  x={pad.left - 8}
+                  y={y + 3.5}
+                  textAnchor="end"
+                  fontSize="10"
+                  fontFamily="var(--font-mono)"
+                  fill="#707896"
+                >
                   {yMax <= 1.05 ? `${Math.round(ratio * 100)}%` : (ratio * yMax).toFixed(1)}
                 </text>
               </g>
             );
           })}
 
-          {metricKeys.map((key, gi) => {
+          {fallbackKeys.map((key, gi) => {
             const cx = pad.left + gi * groupW + groupW / 2;
-            const startX = cx - (runs.length * barW) / 2;
+            const startX = cx - (items.length * barW) / 2;
             return (
               <g key={key}>
-                <text x={cx} y={pad.top + ch + 24} textAnchor="middle" fontSize="11" fontWeight="600" fill="var(--text-main)">
+                <text
+                  x={cx}
+                  y={pad.top + ch + 22}
+                  textAnchor="middle"
+                  fontSize="10.5"
+                  fontWeight="600"
+                  fill="#A6AEC9"
+                  style={{ textTransform: 'capitalize' }}
+                >
                   {key.replace(/_/g, ' ')}
                 </text>
-                {runs.map((r, ri) => {
-                  const id = r.id || r.run_id;
-                  const val = Number(r.metrics?.[key]) || 0;
+
+                {items.map((it, ri) => {
+                  const raw = it.metrics?.[key];
+                  if (raw == null) return null;
+                  const val = Number(raw);
                   const bh = Math.max(3, (val / yMax) * ch);
                   const bx = startX + ri * barW;
                   const by = pad.top + ch - bh;
-                  const color = RUN_COLORS[ri % RUN_COLORS.length];
-                  const hovered = hoveredRunId === id;
-                  const dim = hoveredRunId !== null && !hovered;
-                  const text = val <= 1 ? `${(val * 100).toFixed(1)}%` : val.toFixed(3);
+                  const color = BAR_COLORS[ri % BAR_COLORS.length];
+                  const isHovered = hoveredId === it.id;
+                  const dim = hoveredId !== null && !isHovered;
+
                   return (
-                    <g key={id || ri} opacity={dim ? 0.35 : 1} style={{ cursor: 'pointer' }}
-                      onMouseEnter={() => { setHoveredRunId(id); setTip({ x: bx + barW / 2, y: by, id, model: r.model_name, key, text, color }); }}>
-                      <rect x={bx - 2} y={pad.top} width={barW + 4} height={ch} fill="transparent" />
-                      <rect x={bx + 2} y={by} width={barW - 4} height={bh} rx="2" fill={color}
-                        stroke={hovered ? 'var(--text-main)' : 'none'} strokeWidth={hovered ? 1.5 : 0} />
-                      {showLabels && bh > 18 && (
-                        <text x={bx + barW / 2} y={by - 6} textAnchor="middle" fontSize="9.5" fontWeight="600" fill="var(--text-muted)">{text}</text>
-                      )}
+                    <g
+                      key={it.id}
+                      opacity={dim ? 0.3 : 1}
+                      style={{ cursor: 'pointer', transition: 'opacity 140ms ease' }}
+                      onMouseEnter={() => {
+                        setHoveredId(it.id);
+                        setTip({
+                          xPct: Math.max(15, Math.min(85, ((bx + barW / 2) / width) * 100)),
+                          label: it.label,
+                          metric: key,
+                          value: formatMetricValue(key, val),
+                          color,
+                        });
+                      }}
+                    >
+                      <rect x={bx + 1.5} y={by} width={Math.max(4, barW - 3)} height={bh} rx="4" fill={color} />
                     </g>
                   );
                 })}
@@ -118,15 +206,27 @@ export const ComparisonChart = ({ runs = [], height = 320 }) => {
         </svg>
 
         {tip && (
-          <div style={{ position: 'absolute', top: `${Math.max(6, (tip.y / height) * 100 - 18)}%`, left: `${(tip.x / width) * 100}%`, transform: 'translate(-50%, -100%)', pointerEvents: 'none', background: 'var(--card)', border: `1px solid ${tip.color}`, borderRadius: 4, padding: '7px 12px', boxShadow: 'var(--modal-shadow)', zIndex: 20, minWidth: 130, fontSize: '0.76rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 3 }}>
-              <span style={{ width: 8, height: 8, borderRadius: 2, background: tip.color }} />
-              <span style={{ fontWeight: 700 }}>Run #{tip.id}</span>
-              <span style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>({tip.model})</span>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
-              <span style={{ color: 'var(--text-muted)', textTransform: 'capitalize' }}>{tip.key.replace(/_/g, ' ')}:</span>
-              <span style={{ fontWeight: 700 }}>{tip.text}</span>
+          <div
+            className="cosmic-glass"
+            style={{
+              position: 'absolute',
+              top: 4,
+              left: `${tip.xPct}%`,
+              transform: 'translateX(-50%)',
+              pointerEvents: 'none',
+              padding: '8px 12px',
+              borderColor: `${tip.color}66`,
+              fontSize: '0.74rem',
+              zIndex: 20,
+              whiteSpace: 'nowrap',
+            }}
+          >
+            <div style={{ fontWeight: 600, color: 'var(--off-white)' }}>{tip.label}</div>
+            <div style={{ color: 'var(--text-muted)', marginTop: 2, textTransform: 'capitalize' }}>
+              {tip.metric.replace(/_/g, ' ')}:{' '}
+              <strong className="font-mono" style={{ color: tip.color }}>
+                {tip.value}
+              </strong>
             </div>
           </div>
         )}

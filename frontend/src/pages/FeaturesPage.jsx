@@ -1,325 +1,207 @@
 import React from 'react';
-import { useNavigate, Link } from 'react-router-dom';
-import { PublicNav } from '../components/common/PublicNav';
-import { useAuth } from '../context/AuthContext';
-import { useToast } from '../context/ToastContext';
+import { Link, useNavigate } from 'react-router-dom';
 import {
-  Activity,
-  BarChart3,
-  Layers,
-  GitCompare,
+  Orbit,
+  BrainCircuit,
+  Database,
+  BookOpen,
+  Code2,
   Sparkles,
   ArrowRight,
-  Cpu,
-  CheckCircle2,
-  TrendingUp,
-  ShieldCheck,
 } from 'lucide-react';
+import { PublicNav } from '../components/common/PublicNav';
+import { CosmicBackdrop } from '../components/common/CosmicBackdrop';
+
+const CAPABILITIES = [
+  {
+    icon: Orbit,
+    accent: '#A78BFA',
+    eyebrow: '01 · ORBITAL WORKSPACE',
+    title: 'Visual Project → Experiments → Runs Hierarchy',
+    description:
+      'Navigate your live ML project database as an interactive 3D orbital system—or switch instantly to an accessible keyboard tree—with real analytics below.',
+    tags: ['3D Orbital Scene', 'Accessible Tree', 'Run Lifecycle'],
+  },
+  {
+    icon: BrainCircuit,
+    accent: '#B7FF4A',
+    eyebrow: '02 · EXPERIMENT INTELLIGENCE',
+    title: 'Understand WHY Model Performance Changed',
+    description:
+      'Generate persisted 6-section investigation reports comparing runs, hyperparameters, training duration, and CSV distribution drift—explicitly highlighting what remains unknown.',
+    tags: ['Non-Causation Guardrails', 'Persisted History', 'Ablation Advice'],
+  },
+  {
+    icon: Database,
+    accent: '#6EE7E0',
+    eyebrow: '03 · DATASET VERSIONING & DRIFT',
+    title: 'Real Statistical Profiling Across Versions',
+    description:
+      'Upload CSV versions to persistent cloud/database storage, inspect missing values and feature distributions, and quantify standardized drift between dataset revisions.',
+    tags: ['CSV Profiling', 'Schema Diffs', 'Drift Alerts'],
+  },
+  {
+    icon: BookOpen,
+    accent: '#C4B5FD',
+    eyebrow: '04 · RESEARCH LIBRARY',
+    title: 'Asynchronous PDF Indexing & Semantic Search',
+    description:
+      'Ingest academic papers via background Celery workers, search across papers with pgvector embeddings, read distraction-free, and link papers straight to experiments.',
+    tags: ['pgvector RAG', 'Page Citations', 'Focused Reader'],
+  },
+  {
+    icon: Code2,
+    accent: '#B7FF4A',
+    eyebrow: '05 · PYTHON SDK',
+    title: 'Zero-Friction Logging From Any Training Script',
+    description:
+      'Log hyperparameters, metrics, dataset versions, and confusion matrices via personal API keys with automatic retries, idempotent upserts, and failure capture.',
+    tags: ['Context Manager', 'Personal API Keys', 'Auto-Retry'],
+  },
+  {
+    icon: Sparkles,
+    accent: '#6EE7E0',
+    eyebrow: '06 · MILO COMPANION',
+    title: 'Context-Aware ML Research Companion',
+    description:
+      'Ask Milo to explain metrics, compare runs, or connect linked papers across every screen—grounded strictly in your workspace records.',
+    tags: ['Live DB Context', 'Observed vs Hypothesis', 'Always Accessible'],
+  },
+];
 
 export const FeaturesPage = () => {
   const navigate = useNavigate();
-  const { loginDemo } = useAuth();
-  const toast = useToast();
-
-  const handleDemoAccess = () => {
-    loginDemo();
-    toast.success('Welcome to ModelLab Demo Workspace!');
-    navigate('/');
-  };
-
-  const featureList = [
-    {
-      icon: Activity,
-      iconColor: '#4F46E5',
-      iconBg: 'rgba(79, 70, 229, 0.1)',
-      title: 'Automated Experiment Tracking',
-      description:
-        'Continuously log loss curves, validation metrics, epoch accuracy trajectories, and hardware telemetry across distributed training runs.',
-      badges: ['Real-time Telemetry', 'Loss & Accuracy', 'Hyperparameters'],
-      metrics: [
-        { label: 'Tracking Overhead', val: '< 0.5%' },
-        { label: 'Sampling Rate', val: '100 Hz' },
-      ],
-    },
-    {
-      icon: BarChart3,
-      iconColor: '#2563EB',
-      iconBg: 'rgba(37, 99, 235, 0.1)',
-      title: 'Multi-Model Benchmarking Matrix',
-      description:
-        'Evaluate candidate architectures side-by-side with radar charts, Pareto efficiency frontiers, and automated accuracy vs. latency ranking.',
-      badges: ['Interactive Radar Charts', 'Accuracy Leaderboard', 'Latency Profiling'],
-      metrics: [
-        { label: 'Comparison Engine', val: 'Instant' },
-        { label: 'Visual Dimensions', val: '8+ Metrics' },
-      ],
-    },
-    {
-      icon: Layers,
-      iconColor: '#7C3AED',
-      iconBg: 'rgba(124, 58, 237, 0.1)',
-      title: 'Model Artifacts & Checkpoints',
-      description:
-        'Store and organize model weights, dataset partitions, serialized pipelines, and evaluation checkpoints with end-to-end lineage tracking.',
-      badges: ['Weight Artifacts', 'Dataset Versions', 'Lineage Graph'],
-      metrics: [
-        { label: 'Storage Formats', val: 'ONNX, PT, PKL' },
-        { label: 'Reproducibility', val: 'Deterministic' },
-      ],
-    },
-    {
-      icon: GitCompare,
-      iconColor: '#059669',
-      iconBg: 'rgba(16, 185, 129, 0.1)',
-      title: 'Delta & Regression Analysis',
-      description:
-        'Detect regression risks and pinpoint hyperparameter correlations instantly before rolling out candidate models to downstream pipelines.',
-      badges: ['Metric Delta View', 'Trial Filtering', 'Parameter Sensitivity'],
-      metrics: [
-        { label: 'Regression Detection', val: 'Automated' },
-        { label: 'Confidence Deltas', val: '±0.01% Precision' },
-      ],
-    },
-  ];
 
   return (
-    <div
-      style={{
-        minHeight: '100vh',
-        backgroundColor: '#EDF2F7',
-        backgroundImage:
-          'radial-gradient(at 12% 15%, rgba(79, 70, 229, 0.08) 0px, transparent 50%), radial-gradient(at 88% 85%, rgba(37, 99, 235, 0.07) 0px, transparent 50%)',
-        position: 'relative',
-        display: 'flex',
-        flexDirection: 'column',
-        padding: '20px clamp(16px, 3.5vw, 48px) 48px',
-        fontFamily: 'var(--font-sans)',
-      }}
-    >
-      {/* Top Floating Pill Navigation */}
+    <div style={{ minHeight: '100vh', backgroundColor: 'var(--void)', position: 'relative' }}>
+      <CosmicBackdrop />
       <PublicNav activeLink="features" />
 
-      {/* Main Content */}
-      <main style={{ width: '100%', maxWidth: '1240px', margin: '0 auto', flex: 1 }}>
-        {/* Hero Section */}
-        <div style={{ textAlign: 'center', maxWidth: '780px', margin: '20px auto 48px' }}>
-          <div
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              padding: '5px 14px',
-              borderRadius: '9999px',
-              backgroundColor: 'rgba(79, 70, 229, 0.1)',
-              border: '1px solid rgba(79, 70, 229, 0.25)',
-              fontSize: '0.75rem',
-              fontWeight: 700,
-              color: '#4338CA',
-              marginBottom: '16px',
-            }}
-          >
-            <Sparkles size={13} color="#4F46E5" />
-            <span>Full-Lifecycle ML Workbench</span>
-          </div>
-
+      <main
+        style={{
+          position: 'relative',
+          zIndex: 10,
+          maxWidth: '1220px',
+          margin: '0 auto',
+          padding: '28px clamp(16px, 3vw, 32px) 96px',
+        }}
+      >
+        <div style={{ textAlign: 'center', maxWidth: '760px', margin: '12px auto 52px' }}>
+          <span className="cosmic-pill">
+            <Sparkles size={12} color="var(--lime)" />
+            <span>FULL-LIFECYCLE ML RESEARCH PLATFORM</span>
+          </span>
           <h1
+            className="font-display"
             style={{
-              fontSize: 'clamp(2.4rem, 4.2vw, 3.4rem)',
-              fontWeight: 800,
-              color: '#1E1B4B',
-              lineHeight: 1.1,
-              letterSpacing: '-0.035em',
-              marginBottom: '16px',
+              fontSize: 'clamp(2.2rem, 4.4vw, 3.35rem)',
+              color: 'var(--off-white)',
+              marginTop: 16,
+              lineHeight: 1.08,
             }}
           >
-            Everything you need to train, compare & ship models.
+            Built for researchers who care <span style={{ color: 'var(--lime)' }}>why</span> results move.
           </h1>
-
-          <p
-            style={{
-              fontSize: '1.05rem',
-              color: '#475569',
-              lineHeight: 1.6,
-              margin: '0 auto',
-              fontWeight: 500,
-              maxWidth: '640px',
-            }}
-          >
-            Built specifically for machine learning researchers, data scientists, and engineers who need clean experimentation tracking and benchmarking without workflow overhead.
+          <p style={{ fontSize: '1rem', color: 'var(--text-secondary)', lineHeight: 1.68, marginTop: 16 }}>
+            Every chart, report, and companion response in ModelLab is backed directly by your
+            recorded PostgreSQL runs, CSV profiles, and indexed research papers.
           </p>
         </div>
 
-        {/* Feature Grid */}
         <div
           style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
-            gap: '24px',
+            gap: '22px',
             marginBottom: '48px',
           }}
         >
-          {featureList.map((feat, idx) => {
-            const Icon = feat.icon;
+          {CAPABILITIES.map((cap) => {
+            const Icon = cap.icon;
             return (
-              <div
-                key={idx}
-                style={{
-                  backgroundColor: 'rgba(255, 255, 255, 0.82)',
-                  backdropFilter: 'blur(20px) saturate(180%)',
-                  WebkitBackdropFilter: 'blur(20px) saturate(180%)',
-                  borderRadius: '24px',
-                  padding: '30px',
-                  border: '1px solid rgba(255, 255, 255, 0.9)',
-                  boxShadow: '0 12px 32px rgba(30, 27, 75, 0.05)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'space-between',
-                  transition: 'transform 0.2s ease, box-shadow 0.2s ease',
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.transform = 'translateY(-3px)';
-                  e.currentTarget.style.boxShadow = '0 18px 40px rgba(30, 27, 75, 0.09)';
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.transform = 'none';
-                  e.currentTarget.style.boxShadow = '0 12px 32px rgba(30, 27, 75, 0.05)';
-                }}
+              <article
+                key={cap.eyebrow}
+                className="cosmic-panel card-hover"
+                style={{ padding: '28px', display: 'flex', flexDirection: 'column', gap: '14px' }}
               >
-                <div>
-                  <div
-                    style={{
-                      width: '48px',
-                      height: '48px',
-                      borderRadius: '16px',
-                      backgroundColor: feat.iconBg,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      marginBottom: '20px',
-                    }}
-                  >
-                    <Icon size={24} color={feat.iconColor} />
-                  </div>
-
-                  <h3
-                    style={{
-                      fontSize: '1.25rem',
-                      fontWeight: 800,
-                      color: '#1E1B4B',
-                      marginBottom: '10px',
-                      letterSpacing: '-0.02em',
-                    }}
-                  >
-                    {feat.title}
-                  </h3>
-
-                  <p
-                    style={{
-                      fontSize: '0.88rem',
-                      color: '#475569',
-                      lineHeight: 1.55,
-                      marginBottom: '20px',
-                    }}
-                  >
-                    {feat.description}
-                  </p>
-
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '24px' }}>
-                    {feat.badges.map((b, bIdx) => (
-                      <span
-                        key={bIdx}
-                        style={{
-                          fontSize: '0.74rem',
-                          fontWeight: 700,
-                          backgroundColor: '#F1F5F9',
-                          color: '#334155',
-                          padding: '4px 10px',
-                          borderRadius: '9999px',
-                        }}
-                      >
-                        {b}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-
                 <div
                   style={{
+                    width: 44,
+                    height: 44,
+                    borderRadius: '13px',
+                    background: 'rgba(10, 11, 18, 0.85)',
+                    border: `1px solid ${cap.accent}44`,
                     display: 'flex',
-                    justifyContent: 'space-between',
-                    paddingTop: '16px',
-                    borderTop: '1px solid rgba(226, 232, 240, 0.8)',
+                    alignItems: 'center',
+                    justifyContent: 'center',
                   }}
                 >
-                  {feat.metrics.map((m, mIdx) => (
-                    <div key={mIdx}>
-                      <div style={{ fontSize: '0.72rem', color: '#64748B', fontWeight: 600 }}>{m.label}</div>
-                      <div style={{ fontSize: '0.95rem', color: '#1E1B4B', fontWeight: 800 }}>{m.val}</div>
-                    </div>
+                  <Icon size={20} color={cap.accent} />
+                </div>
+                <span className="font-mono" style={{ fontSize: '0.7rem', letterSpacing: '0.08em', color: cap.accent }}>
+                  {cap.eyebrow}
+                </span>
+                <h2 className="font-display" style={{ fontSize: '1.18rem', color: 'var(--off-white)' }}>
+                  {cap.title}
+                </h2>
+                <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', lineHeight: 1.62, flex: 1 }}>
+                  {cap.description}
+                </p>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '7px', paddingTop: 8 }}>
+                  {cap.tags.map((tag) => (
+                    <span
+                      key={tag}
+                      className="font-mono"
+                      style={{
+                        fontSize: '0.7rem',
+                        padding: '4px 10px',
+                        borderRadius: '9999px',
+                        background: 'rgba(10, 11, 18, 0.65)',
+                        border: '1px solid var(--glass-border)',
+                        color: 'var(--text-muted)',
+                      }}
+                    >
+                      {tag}
+                    </span>
                   ))}
                 </div>
-              </div>
+              </article>
             );
           })}
         </div>
 
-        {/* Bottom CTA Card */}
         <div
+          className="cosmic-panel"
           style={{
-            backgroundColor: 'rgba(255, 255, 255, 0.85)',
-            backdropFilter: 'blur(24px) saturate(180%)',
-            WebkitBackdropFilter: 'blur(24px) saturate(180%)',
-            borderRadius: '26px',
-            padding: '36px 40px',
-            border: '1px solid rgba(255, 255, 255, 0.95)',
-            boxShadow: '0 20px 50px rgba(30, 27, 75, 0.07)',
+            padding: '32px 36px',
             display: 'flex',
             flexWrap: 'wrap',
             alignItems: 'center',
             justifyContent: 'space-between',
-            gap: '24px',
+            gap: '20px',
+            background:
+              'linear-gradient(100deg, rgba(167, 139, 250, 0.16) 0%, rgba(17, 19, 30, 0.9) 60%, rgba(183, 255, 74, 0.08) 100%)',
           }}
         >
           <div>
-            <h3 style={{ fontSize: '1.4rem', fontWeight: 800, color: '#1E1B4B', marginBottom: '6px' }}>
-              Ready to benchmark your models?
+            <h3 className="font-display" style={{ fontSize: '1.35rem', color: 'var(--off-white)' }}>
+              Ready to launch your research universe?
             </h3>
-            <p style={{ fontSize: '0.92rem', color: '#475569', margin: 0 }}>
-              Launch our interactive demo workspace pre-loaded with multi-trial experiment data.
+            <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', marginTop: 6 }}>
+              Create your account, generate a personal API key, and log your first run in minutes.
             </p>
           </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' }}>
-            <Link
-              to="/benchmarking"
-              className="btn btn-secondary"
-              style={{
-                borderRadius: '9999px',
-                padding: '10px 20px',
-                fontSize: '0.85rem',
-                fontWeight: 700,
-                textDecoration: 'none',
-              }}
-            >
-              Explore Benchmarking →
+          <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+            <Link to="/docs" className="btn btn-secondary">
+              Read SDK Docs
             </Link>
             <button
               type="button"
-              onClick={handleDemoAccess}
-              style={{
-                borderRadius: '9999px',
-                padding: '11px 24px',
-                fontSize: '0.86rem',
-                fontWeight: 700,
-                background: 'linear-gradient(135deg, #4F46E5 0%, #2563EB 50%, #7C3AED 100%)',
-                color: '#FFFFFF',
-                border: 'none',
-                cursor: 'pointer',
-                boxShadow: '0 8px 20px rgba(79, 70, 229, 0.35)',
-                transition: 'all 0.15s ease',
-              }}
+              onClick={() => navigate('/login?auth=register')}
+              className="btn btn-primary"
             >
-              Launch Demo Workspace
+              <span>Create Account</span>
+              <ArrowRight size={15} />
             </button>
           </div>
         </div>

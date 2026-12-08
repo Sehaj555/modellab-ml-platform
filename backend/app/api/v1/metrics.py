@@ -10,6 +10,7 @@ from app.models.experiment import Experiment
 from app.models.project import Project
 from app.models.user import User
 from app.core.dependency import get_current_user
+from app.services.cache_service import invalidate_project_cache
 
 
 router = APIRouter(
@@ -18,11 +19,12 @@ router = APIRouter(
 )
 
 
-# POST/CREATE metric
+# POST/CREATE metric (supports optional idempotent ?upsert=true)
 @router.post("/{run_id}/metrics",response_model=MetricResponse)
 def create_metric(
     run_id: int,
     metric: MetricCreate,
+    upsert: bool = False,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
@@ -42,10 +44,24 @@ def create_metric(
     if not run:
         raise HTTPException(status_code=404,detail="Run not found")
 
+    if upsert:
+        existing = (
+            db.query(Metric)
+            .filter(Metric.run_id == run_id, Metric.name == metric.name)
+            .first()
+        )
+        if existing:
+            existing.value = metric.value
+            db.commit()
+            db.refresh(existing)
+            invalidate_project_cache(current_user.id, run.experiment.project_id)
+            return existing
+
     new_metric = Metric(run_id=run_id,name=metric.name,value=metric.value)
     db.add(new_metric)
     db.commit()
     db.refresh(new_metric)
+    invalidate_project_cache(current_user.id, run.experiment.project_id)
 
     return new_metric
 
@@ -138,6 +154,7 @@ def update_metric(
 
     db.commit()
     db.refresh(existing_metric)
+    invalidate_project_cache(current_user.id, run.experiment.project_id)
 
     return existing_metric
 
@@ -171,5 +188,6 @@ def delete_metric(
 
     db.delete(metric)
     db.commit()
+    invalidate_project_cache(current_user.id, run.experiment.project_id)
 
     return {"message": "Metric deleted successfully"}

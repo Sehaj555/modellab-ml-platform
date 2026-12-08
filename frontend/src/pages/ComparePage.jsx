@@ -1,21 +1,18 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { useNavigate, useOutletContext } from 'react-router-dom';
+import { Link, useNavigate, useOutletContext } from 'react-router-dom';
+import { GitCompare, Sliders, BarChart3, ArrowUpRight, Sparkles } from 'lucide-react';
 import { projectsApi } from '../api/projects';
-import { experimentsApi } from '../api/experiments';
-import { runsApi } from '../api/runs';
-import { metricsApi } from '../api/metrics';
-import { parametersApi } from '../api/parameters';
 import { useToast } from '../context/ToastContext';
+import { useMilo } from '../context/MiloContext';
 import { ComparisonChart } from '../components/charts/ComparisonChart';
 import { EmptyState } from '../components/common/EmptyState';
-import { SkeletonCardList } from '../components/common/LoadingSkeleton';
-import { GitCompare, Award, Sliders, FolderGit2, Check, BarChart3, Layers } from 'lucide-react';
-import { useDemoGuard } from '../hooks/useDemoGuard';
+import { StatusBadge } from '../components/common/StatusBadge';
+import { formatMetricValue } from '../components/workspace/RunInspectorPanel';
 
 export const ComparePage = () => {
   const navigate = useNavigate();
   const toast = useToast();
-  const { guardAction } = useDemoGuard();
+  const { setMiloContext } = useMilo();
   const { refreshIndex } = useOutletContext() || {};
 
   const [projects, setProjects] = useState([]);
@@ -29,81 +26,37 @@ export const ComparePage = () => {
       setLoading(true);
       const projList = await projectsApi.getProjects();
       setProjects(projList);
-
-      const activeProjId = selectedProjectId || (projList.length > 0 ? projList[0].id : null);
-      if (activeProjId) {
-        setSelectedProjectId(activeProjId);
-        const exps = await experimentsApi.getExperiments(activeProjId);
-        const allRunsList = [];
-
-        await Promise.all(
-          exps.map(async (exp) => {
-            try {
-              const expRuns = await runsApi.getRuns(exp.id);
-              const enriched = await Promise.all(
-                expRuns.map(async (r) => {
-                  let mList = [];
-                  let pList = [];
-                  try {
-                    mList = await metricsApi.getMetrics(r.id);
-                  } catch {}
-                  try {
-                    pList = await parametersApi.getParameters(r.id);
-                  } catch {}
-
-                  const metricsObj = {};
-                  mList.forEach((m) => {
-                    metricsObj[m.name] = m.value;
-                  });
-
-                  const paramsObj = {};
-                  pList.forEach((p) => {
-                    paramsObj[p.name] = p.value;
-                  });
-
-                  return {
-                    ...r,
-                    run_id: r.id,
-                    experimentName: exp.name,
-                    metrics: metricsObj,
-                    parameters: paramsObj,
-                  };
-                })
-              );
-              allRunsList.push(...enriched);
-            } catch {}
-          })
-        );
-
-        allRunsList.sort((a, b) => b.id - a.id);
-        setRuns(allRunsList);
-
-        const initial = new Set(allRunsList.slice(0, 3).map((r) => r.id));
-        setSelectedRunIds(initial);
+      const activeId = selectedProjectId || (projList[0]?.id ? String(projList[0].id) : '');
+      if (activeId) {
+        setSelectedProjectId(activeId);
+        const ws = await projectsApi.getProjectWorkspace(activeId);
+        const wsRuns = ws.runs || [];
+        setRuns(wsRuns);
+        setSelectedRunIds(new Set(wsRuns.slice(0, 4).map((r) => r.id)));
+        setMiloContext({
+          contextType: 'project',
+          contextId: Number(activeId),
+          label: ws.project?.name || `Project #${activeId}`,
+        });
       } else {
         setRuns([]);
       }
     } catch (err) {
-      toast.error(err.message || 'Failed to load comparison data');
+      toast.error(err.message || 'Failed to load runs for comparison');
     } finally {
       setLoading(false);
     }
-  }, [selectedProjectId, toast]);
+  }, [selectedProjectId, setMiloContext, toast]);
 
   useEffect(() => {
     loadData();
   }, [loadData, refreshIndex]);
 
-  const handleProjectChange = (id) => {
-    setSelectedProjectId(id);
-    setSelectedRunIds(new Set());
-  };
-
   const toggleRun = (id) => {
     setSelectedRunIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) {
-        next.delete(id);
+        if (next.size > 1) next.delete(id);
       } else {
         next.add(id);
       }
@@ -111,52 +64,57 @@ export const ComparePage = () => {
     });
   };
 
-  const comparedRuns = useMemo(() => {
-    return runs.filter((r) => selectedRunIds.has(r.id));
-  }, [runs, selectedRunIds]);
+  const selectedRuns = useMemo(
+    () => runs.filter((r) => selectedRunIds.has(r.id)),
+    [runs, selectedRunIds]
+  );
 
-  const allMetricKeys = useMemo(() => {
-    return Array.from(new Set(comparedRuns.flatMap((r) => Object.keys(r.metrics || {}))));
-  }, [comparedRuns]);
+  const allMetricKeys = useMemo(
+    () => Array.from(new Set(selectedRuns.flatMap((r) => Object.keys(r.metrics || {})))).sort(),
+    [selectedRuns]
+  );
 
-  const allParamKeys = useMemo(() => {
-    return Array.from(new Set(comparedRuns.flatMap((r) => Object.keys(r.parameters || {}))));
-  }, [comparedRuns]);
+  const allParamKeys = useMemo(
+    () => Array.from(new Set(selectedRuns.flatMap((r) => Object.keys(r.parameters || {})))).sort(),
+    [selectedRuns]
+  );
 
-  const maxValuesPerMetric = useMemo(() => {
-    const maxMap = {};
-    allMetricKeys.forEach((k) => {
-      let maxV = -Infinity;
-      comparedRuns.forEach((r) => {
-        const v = Number(r.metrics?.[k]);
-        if (!isNaN(v) && v > maxV) maxV = v;
-      });
-      if (maxV !== -Infinity) maxMap[k] = maxV;
-    });
-    return maxMap;
-  }, [allMetricKeys, comparedRuns]);
+  const chartGroups = useMemo(
+    () =>
+      selectedRuns
+        .filter((r) => Object.keys(r.metrics || {}).length > 0)
+        .map((r) => ({
+          id: r.id,
+          label: `Run #${r.id} (${r.model_name})`,
+          metrics: r.metrics || {},
+        })),
+    [selectedRuns]
+  );
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-      {/* Header & Project Selector */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 16 }}>
         <div>
-          <h1 style={{ fontSize: '1.75rem', fontWeight: 800, color: '#1E1B4B', letterSpacing: '-0.02em' }}>
-            Run Benchmark & Comparison Suite
+          <span className="cosmic-pill">
+            <GitCompare size={12} color="var(--lime)" />
+            <span>RUN COMPARISON ENGINE</span>
+          </span>
+          <h1 className="font-display" style={{ fontSize: 'clamp(1.65rem, 2.8vw, 2.15rem)', color: 'var(--off-white)', marginTop: 10 }}>
+            Compare Runs Side-by-Side
           </h1>
-          <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
-            Multi-run metric comparison, hyperparameter differential matrix, and model rankings
+          <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', marginTop: 4 }}>
+            Compare metrics, hyperparameters, and dataset versions across runs in your project.
           </p>
         </div>
 
-        {projects.length > 0 && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 600 }}>Active Project:</span>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+          {projects.length > 0 && (
             <select
+              aria-label="Select project"
               className="input-base"
-              style={{ width: 'auto', padding: '6px 12px', minWidth: '180px', backgroundColor: 'var(--card)' }}
+              style={{ width: 'auto', minWidth: 190, height: 38 }}
               value={selectedProjectId}
-              onChange={(e) => handleProjectChange(e.target.value)}
+              onChange={(e) => setSelectedProjectId(e.target.value)}
             >
               {projects.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -164,317 +122,155 @@ export const ComparePage = () => {
                 </option>
               ))}
             </select>
-          </div>
-        )}
+          )}
+          {selectedProjectId && (
+            <Link to={`/intelligence?projectId=${selectedProjectId}`} className="btn btn-primary btn-sm">
+              <Sparkles size={14} />
+              <span>Investigate Shifts</span>
+            </Link>
+          )}
+        </div>
       </div>
 
-      {/* Summary KPI Strip */}
-      {projects.length > 0 && runs.length > 0 && (
-        <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: '#FFFFFF', border: '1px solid var(--border-card)', padding: '8px 16px', borderRadius: 10, fontSize: '0.82rem', color: '#1E1B4B', boxShadow: 'var(--card-shadow)' }}>
-            <BarChart3 size={16} color="#4F46E5" />
-            <span>Comparing: <strong style={{ color: '#4F46E5' }}>{selectedRunIds.size}</strong> of {runs.length} runs</span>
-          </div>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: '#FFFFFF', border: '1px solid var(--border-card)', padding: '8px 16px', borderRadius: 10, fontSize: '0.82rem', color: '#1E1B4B', boxShadow: 'var(--card-shadow)' }}>
-            <Layers size={16} color="#7C3AED" />
-            <span>Metrics Tracked: <strong>{allMetricKeys.length}</strong> parameters</span>
-          </div>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: '#FFFFFF', border: '1px solid var(--border-card)', padding: '8px 16px', borderRadius: 10, fontSize: '0.82rem', color: '#1E1B4B', boxShadow: 'var(--card-shadow)' }}>
-            <FolderGit2 size={16} color="#2563EB" />
-            <span>Project: <strong>{projects.find((p) => p.id === selectedProjectId)?.name || 'None'}</strong></span>
-          </div>
-        </div>
-      )}
-
       {loading ? (
-        <SkeletonCardList count={3} />
-      ) : projects.length === 0 ? (
-        <EmptyState
-          icon={FolderGit2}
-          title="No projects available"
-          description="Create a project with runs to compare models and parameters."
-          actionLabel="Create Project"
-          onAction={guardAction(() => navigate('/projects?create=true'), 'Please log in to create a project.')}
-        />
+        <div className="skeleton" style={{ height: 240, borderRadius: 20 }} />
       ) : runs.length === 0 ? (
         <EmptyState
           icon={GitCompare}
-          title="No runs in this project"
-          description="Execute runs in this workspace to benchmark accuracy, latency, and hyperparameters."
-          actionLabel="Open Project Workspace"
-          onAction={() => navigate(`/projects/${selectedProjectId}`)}
+          title="No runs available to compare"
+          description="Log runs via the Project Universe or Python SDK to compare metrics and hyperparameters side-by-side."
+          actionLabel="Open Project Universe"
+          onAction={() => navigate('/projects')}
         />
       ) : (
         <>
-          {/* Interactive Trial Selection Bar */}
-          <div
-            style={{
-              backgroundColor: '#FFFFFF',
-              border: '1px solid var(--border-card)',
-              borderRadius: 'var(--radius-lg)',
-              padding: '18px 22px',
-              boxShadow: 'var(--card-shadow)',
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', flexWrap: 'wrap', gap: '8px' }}>
-              <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#1E1B4B', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                Select Trials to Compare ({selectedRunIds.size} of {runs.length} selected)
-              </div>
-              <div style={{ display: 'flex', gap: '6px' }}>
-                <button
-                  onClick={() => setSelectedRunIds(new Set(runs.map((r) => r.id)))}
-                  className="btn btn-ghost btn-sm"
-                  style={{ color: '#4F46E5', fontWeight: 700 }}
-                >
-                  Select All
-                </button>
-                <button
-                  onClick={() => setSelectedRunIds(new Set())}
-                  className="btn btn-ghost btn-sm"
-                  style={{ color: '#64748B' }}
-                >
-                  Clear Selection
-                </button>
-              </div>
+          {/* Run Selector Pills */}
+          <section className="cosmic-panel" style={{ padding: '18px 22px' }}>
+            <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 10 }}>
+              Select Runs ({selectedRunIds.size} of {runs.length})
             </div>
-
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
               {runs.map((r) => {
-                const isSelected = selectedRunIds.has(r.id);
+                const active = selectedRunIds.has(r.id);
                 return (
                   <button
                     key={r.id}
                     type="button"
                     onClick={() => toggleRun(r.id)}
                     style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '8px',
-                      padding: '7px 16px',
+                      padding: '6px 13px',
                       borderRadius: '9999px',
-                      border: isSelected ? '1px solid #6366F1' : '1px solid #E2E8F0',
-                      backgroundColor: isSelected ? '#EEF2FF' : '#FFFFFF',
-                      color: isSelected ? '#1E1B4B' : '#64748B',
-                      fontSize: '0.81rem',
-                      fontWeight: 700,
+                      fontSize: '0.78rem',
+                      fontWeight: 600,
+                      border: active ? '1px solid var(--lime-border)' : '1px solid var(--glass-border)',
+                      background: active ? 'var(--lime-dim)' : 'rgba(10, 11, 18, 0.6)',
+                      color: active ? 'var(--lime)' : 'var(--text-secondary)',
                       cursor: 'pointer',
-                      transition: 'all var(--transition-fast)',
-                      boxShadow: isSelected ? '0 2px 8px rgba(99, 102, 241, 0.16)' : 'none',
                     }}
                   >
-                    <span
-                      style={{
-                        width: 14,
-                        height: 14,
-                        borderRadius: '9999px',
-                        border: isSelected ? '1px solid #4F46E5' : '1px solid #CBD5E1',
-                        backgroundColor: isSelected ? '#4F46E5' : 'transparent',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        color: '#ffffff',
-                        fontSize: '10px',
-                        flexShrink: 0,
-                      }}
-                    >
-                      {isSelected && <Check size={10} strokeWidth={3} />}
-                    </span>
-                    <span style={{ fontFamily: 'var(--font-mono)' }}>Run #{r.id}</span>
-                    <span style={{ color: isSelected ? '#4338CA' : '#94A3B8', fontSize: '0.75rem', fontWeight: 500 }}>
-                      ({r.model_name})
-                    </span>
+                    Run #{r.id} · {r.model_name}
                   </button>
                 );
               })}
             </div>
-          </div>
+          </section>
 
-          {comparedRuns.length === 0 ? (
-            <div
-              style={{
-                backgroundColor: 'var(--card)',
-                border: '1px solid var(--border-subtle)',
-                borderRadius: 'var(--radius-md)',
-                padding: '48px',
-                textAlign: 'center',
-                color: 'var(--text-muted)',
-              }}
-            >
-              Select at least one trial above to activate the comparison engine.
+          {chartGroups.length > 0 && (
+            <ComparisonChart groups={chartGroups} title="Metric Comparison Across Selected Runs" height={240} />
+          )}
+
+          {/* Metrics Matrix */}
+          <section className="cosmic-panel" style={{ padding: '22px 24px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
+              <BarChart3 size={16} color="var(--lime)" />
+              <h2 className="font-display" style={{ fontSize: '1.06rem', color: 'var(--off-white)' }}>
+                Metrics Matrix
+              </h2>
             </div>
-          ) : (
-            <>
-              {/* Dynamic Grouped Comparison Bar Chart */}
-              <ComparisonChart runs={comparedRuns} height={320} />
+            <div className="data-table-wrapper">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Run</th>
+                    <th>Model</th>
+                    <th>Dataset</th>
+                    <th>Status</th>
+                    {allMetricKeys.map((k) => (
+                      <th key={k} style={{ textTransform: 'capitalize' }}>{k.replace(/_/g, ' ')}</th>
+                    ))}
+                    <th style={{ textAlign: 'right' }}>Details</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {selectedRuns.map((r) => (
+                    <tr key={r.id}>
+                      <td className="font-mono" style={{ fontWeight: 600, color: 'var(--off-white)' }}>Run #{r.id}</td>
+                      <td>{r.model_name}</td>
+                      <td className="font-mono" style={{ fontSize: '0.76rem', color: 'var(--cyan)' }}>
+                        {r.dataset_version ? `${r.dataset_version.dataset_name || 'Dataset'} v${r.dataset_version.version_number}` : '—'}
+                      </td>
+                      <td><StatusBadge status={r.status} size="sm" /></td>
+                      {allMetricKeys.map((k) => (
+                        <td key={k} className="font-mono" style={{ color: r.metrics?.[k] != null ? 'var(--lime)' : 'var(--text-dim)' }}>
+                          {r.metrics?.[k] != null ? formatMetricValue(k, r.metrics[k]) : '—'}
+                        </td>
+                      ))}
+                      <td style={{ textAlign: 'right' }}>
+                        <Link
+                          to={`/projects/${selectedProjectId}/experiments/${r.experiment_id}/runs/${r.id}`}
+                          style={{ color: 'var(--cyan)', fontSize: '0.76rem', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 3 }}
+                        >
+                          <span>Open</span>
+                          <ArrowUpRight size={12} />
+                        </Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
 
-              {/* Performance Ranking Leaderboard */}
-              <div
-                style={{
-                  backgroundColor: '#FFFFFF',
-                  border: '1px solid var(--border-card)',
-                  borderRadius: 'var(--radius-lg)',
-                  padding: '22px 26px',
-                  boxShadow: 'var(--card-shadow)',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
-                  <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: '#1E1B4B', letterSpacing: '-0.02em' }}>
-                    Model Performance Leaderboard
-                  </h3>
-                  <span style={{ fontSize: '0.76rem', color: '#64748B' }}>
-                    Ranked by primary evaluation metric
-                  </span>
-                </div>
-                
-                <div className="data-table-wrapper">
-                  <table className="data-table">
-                    <thead>
-                      <tr>
-                        <th style={{ width: '90px' }}>Rank</th>
-                        <th>Run ID</th>
-                        <th>Architecture</th>
-                        <th>Experiment</th>
-                        {allMetricKeys.map((k) => (
-                          <th key={k} style={{ textTransform: 'capitalize' }}>
-                            {k.replace(/_/g, ' ')}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {[...comparedRuns]
-                        .sort((a, b) => {
-                          const valA = Number(Object.values(a.metrics || {})[0]) || 0;
-                          const valB = Number(Object.values(b.metrics || {})[0]) || 0;
-                          return valB - valA;
-                        })
-                        .map((r, rank) => (
-                          <tr key={r.id}>
-                            <td>
-                              <span
-                                style={{
-                                  fontFamily: 'var(--font-mono)',
-                                  fontWeight: 800,
-                                  fontSize: '0.75rem',
-                                  color: rank === 0 ? '#FFFFFF' : '#64748B',
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: '4px',
-                                  padding: rank === 0 ? '3px 10px' : '2px 8px',
-                                  borderRadius: '9999px',
-                                  background: rank === 0 ? 'linear-gradient(135deg, #4F46E5 0%, #7C3AED 100%)' : 'rgba(241, 245, 249, 0.8)',
-                                  boxShadow: rank === 0 ? '0 2px 6px rgba(79, 70, 229, 0.35)' : 'none',
-                                }}
-                              >
-                                {rank === 0 && <Award size={12} color="#FFFFFF" />}
-                                #{rank + 1}
-                              </span>
-                            </td>
-                            <td style={{ fontWeight: 700, fontFamily: 'var(--font-mono)', color: '#1E1B4B' }}>Run #{r.id}</td>
-                            <td style={{ color: '#1E1B4B', fontWeight: 700 }}>{r.model_name}</td>
-                            <td style={{ color: '#64748B' }}>{r.experimentName}</td>
-                            {allMetricKeys.map((mk) => {
-                              const val = r.metrics?.[mk];
-                              const isTop = val !== undefined && val === maxValuesPerMetric[mk];
-
-                              return (
-                                <td key={mk} style={{ fontFamily: 'var(--font-mono)', fontWeight: 700 }}>
-                                  {val !== undefined ? (
-                                    <span
-                                      style={{
-                                        color: isTop ? '#4338CA' : '#1E1B4B',
-                                        backgroundColor: isTop ? 'rgba(79, 70, 229, 0.12)' : 'transparent',
-                                        border: isTop ? '1px solid rgba(79, 70, 229, 0.25)' : 'none',
-                                        padding: isTop ? '3px 10px' : '0',
-                                        borderRadius: '9999px',
-                                      }}
-                                    >
-                                      {Number(val) > 1 ? Number(val).toFixed(2) : `${(Number(val) * 100).toFixed(1)}%`}
-                                    </span>
-                                  ) : (
-                                    <span style={{ color: 'var(--text-dim)' }}>—</span>
-                                  )}
-                                </td>
-                              );
-                            })}
-                          </tr>
-                        ))}
-                    </tbody>
-                  </table>
-                </div>
+          {/* Hyperparameters Diff Table */}
+          {allParamKeys.length > 0 && (
+            <section className="cosmic-panel" style={{ padding: '22px 24px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
+                <Sliders size={16} color="var(--violet)" />
+                <h2 className="font-display" style={{ fontSize: '1.06rem', color: 'var(--off-white)' }}>
+                  Hyperparameter Diff
+                </h2>
               </div>
-
-              {/* Hyperparameter Matrix */}
-              <div
-                style={{
-                  backgroundColor: '#FFFFFF',
-                  border: '1px solid var(--border-card)',
-                  borderRadius: 'var(--radius-lg)',
-                  padding: '22px 26px',
-                  boxShadow: 'var(--card-shadow)',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
-                  <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: '#1E1B4B', letterSpacing: '-0.02em' }}>
-                    Hyperparameter Configuration Differential
-                  </h3>
-                  <span style={{ fontSize: '0.76rem', color: '#64748B' }}>
-                    Rows with variance across models are highlighted
-                  </span>
-                </div>
-
-                <div className="data-table-wrapper">
-                  <table className="data-table">
-                    <thead>
-                      <tr>
-                        <th style={{ width: '220px' }}>Parameter</th>
-                        {comparedRuns.map((r) => (
-                          <th key={r.id}>
-                            Run #{r.id} ({r.model_name})
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {allParamKeys.length === 0 ? (
-                        <tr>
-                          <td colSpan={comparedRuns.length + 1} style={{ textAlign: 'center', color: 'var(--text-dim)', padding: '24px' }}>
-                            No hyperparameters recorded across the selected runs.
+              <div className="data-table-wrapper">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Parameter</th>
+                      {selectedRuns.map((r) => (
+                        <th key={r.id} className="font-mono">Run #{r.id}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {allParamKeys.map((pKey) => {
+                      const vals = selectedRuns.map((r) => r.parameters?.[pKey] ?? '—');
+                      const differs = new Set(vals).size > 1;
+                      return (
+                        <tr key={pKey} style={{ background: differs ? 'rgba(167, 139, 250, 0.06)' : undefined }}>
+                          <td className="font-mono" style={{ color: differs ? 'var(--lime)' : 'var(--lavender)' }}>
+                            {pKey}
                           </td>
+                          {vals.map((v, idx) => (
+                            <td key={idx} className="font-mono" style={{ color: 'var(--off-white)' }}>
+                              {v}
+                            </td>
+                          ))}
                         </tr>
-                      ) : (
-                        allParamKeys.map((pKey) => {
-                          const values = comparedRuns.map((r) => r.parameters?.[pKey]);
-                          const isDiff = new Set(values).size > 1;
-
-                          return (
-                            <tr key={pKey} style={{ backgroundColor: isDiff ? 'rgba(79, 70, 229, 0.05)' : undefined }}>
-                              <td style={{ fontWeight: 700, color: isDiff ? '#1E1B4B' : 'var(--text-secondary)' }}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                  <Sliders size={13} color={isDiff ? '#4F46E5' : 'currentColor'} />
-                                  <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.8rem' }}>{pKey}</span>
-                                </div>
-                              </td>
-                              {comparedRuns.map((r) => (
-                                <td key={r.id} style={{ fontFamily: 'var(--font-mono)' }}>
-                                  {r.parameters?.[pKey] !== undefined ? (
-                                    <span style={{ color: isDiff ? '#1E1B4B' : 'var(--text-secondary)', fontWeight: isDiff ? 700 : 500 }}>
-                                      {r.parameters[pKey]}
-                                    </span>
-                                  ) : (
-                                    <span style={{ color: 'var(--text-dim)' }}>—</span>
-                                  )}
-                                </td>
-                              ))}
-                            </tr>
-                          );
-                        })
-                      )}
-                    </tbody>
-                  </table>
-                </div>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
-            </>
+            </section>
           )}
         </>
       )}

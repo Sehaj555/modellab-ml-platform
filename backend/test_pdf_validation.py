@@ -1,10 +1,11 @@
+import os
 from fastapi.testclient import TestClient
 from app.main import app
 
 client = TestClient(app)
 
-# Replace this with a valid JWT access token
-TOKEN = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI5IiwiZXhwIjoxNzk1NjQ3ODY0fQ.ybpiPqVvuWwwa3m6So7baDOXhJ8Rp0W-iI_36WPivmQ"
+# Set MODELLAB_TEST_TOKEN in your environment (never commit real JWTs)
+TOKEN = os.getenv("MODELLAB_TEST_TOKEN", "")
 
 headers = {
     "Authorization": f"Bearer {TOKEN}"

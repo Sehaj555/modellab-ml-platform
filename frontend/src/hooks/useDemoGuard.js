@@ -3,21 +3,19 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 
 /**
- * Hook to guard mutating actions in Demo / Guest mode.
- * If user is in Demo mode or unauthenticated, it politely toasts an invite
- * and redirects to the login page.
+ * Guards mutating actions when the user is not authenticated.
  */
 export const useDemoGuard = () => {
-  const { isDemo, isAuthenticated } = useAuth();
+  const { isAuthenticated } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
 
   const guardAction = (actionFn, customMessage) => {
     return (...args) => {
-      if (isDemo || !isAuthenticated) {
+      if (!isAuthenticated) {
         toast.info(
-          customMessage || 'You are exploring in Demo mode (view only). Please log in to create or modify projects, experiments, and runs.',
-          'Log in required'
+          customMessage || 'Please sign in to create or modify projects, experiments, and runs.',
+          'Sign in required'
         );
         navigate('/login');
         return;
@@ -29,7 +27,7 @@ export const useDemoGuard = () => {
   };
 
   return {
-    isDemo: Boolean(isDemo || !isAuthenticated),
+    isDemo: !isAuthenticated,
     guardAction,
   };
 };

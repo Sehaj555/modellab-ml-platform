@@ -159,8 +159,6 @@ def update_dataset(
 
 # Delete Dataset
 @router.delete("/{dataset_id}")
-
-@router.delete("/{dataset_id}")
 def delete_dataset(
     project_id: int,
     dataset_id: int,

@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import DateTime, ForeignKey, String
+from sqlalchemy import DateTime, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base
@@ -40,6 +40,16 @@ class Run(Base):
         String(20),
         default="PENDING",
         nullable=False
+    )
+
+    task_type: Mapped[str | None] = mapped_column(
+        String(40),
+        nullable=True
+    )
+
+    confusion_matrix_json: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True
     )
 
     started_at: Mapped[datetime | None] = mapped_column(

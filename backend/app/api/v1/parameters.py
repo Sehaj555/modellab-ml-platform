@@ -10,17 +10,19 @@ from app.models.experiment import Experiment
 from app.models.project import Project
 from app.models.user import User
 from app.core.dependency import get_current_user
+from app.services.cache_service import invalidate_project_cache
 
 router=APIRouter(
     prefix="/runs",
     tags=["Parameters"]
 )
 
-# Post/ Createing a parameter
+# Post/ Createing a parameter (supports optional idempotent ?upsert=true)
 @router.post("/{run_id}/parameters", response_model=ParameterResponse)
 def create_parameter(
     run_id:int,
     parameter: ParameterCreate,
+    upsert: bool = False,
     db: Session=Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
@@ -44,10 +46,24 @@ def create_parameter(
         )
     # ##################################################################
 
+    if upsert:
+        existing = (
+            db.query(Parameter)
+            .filter(Parameter.run_id == run_id, Parameter.name == parameter.name)
+            .first()
+        )
+        if existing:
+            existing.value = parameter.value
+            db.commit()
+            db.refresh(existing)
+            invalidate_project_cache(current_user.id, run.experiment.project_id)
+            return existing
+
     new_parameter=Parameter(run_id=run_id, name=parameter.name, value=parameter.value)
     db.add(new_parameter)
     db.commit()
     db.refresh(new_parameter)
+    invalidate_project_cache(current_user.id, run.experiment.project_id)
 
     return new_parameter
 
@@ -148,6 +164,7 @@ def update_parameter(
 
     db.commit()
     db.refresh(existing_parameter)
+    invalidate_project_cache(current_user.id, run.experiment.project_id)
 
     return existing_parameter
 
@@ -186,5 +203,6 @@ def delete_parameter(
 
     db.delete(parameter)
     db.commit()
+    invalidate_project_cache(current_user.id, run.experiment.project_id)
 
     return {"message": "Parameter deleted successfully"}

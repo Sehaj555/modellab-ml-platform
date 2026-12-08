@@ -16,8 +16,12 @@ config = context.config
 
 load_dotenv()
 
-database_url = os.getenv("DATABASE_URL")
-config.set_main_option("sqlalchemy.url", database_url.replace("%","%%"))
+database_url = os.getenv("DATABASE_URL") or ""
+if database_url.startswith("postgres://"):
+    database_url = database_url.replace("postgres://", "postgresql+psycopg://", 1)
+elif database_url.startswith("postgresql://") and "+psycopg" not in database_url and "+psycopg2" not in database_url:
+    database_url = database_url.replace("postgresql://", "postgresql+psycopg://", 1)
+config.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND_DIR))
@@ -49,6 +53,11 @@ from app.models.dataset_version import DatasetVersion
 from app.models.research_document import ResearchDocument
 from app.models.research_chunk import ResearchChunk
 from app.models.research_key_point import ResearchKeyPoint
+from app.models.research_document_link import ResearchDocumentLink
+from app.models.api_key import ApiKey
+from app.models.stored_file import StoredFile
+from app.models.background_job import BackgroundJob
+from app.models.investigation_report import InvestigationReport
 
 target_metadata = Base.metadata
 

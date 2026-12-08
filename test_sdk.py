@@ -15,6 +15,7 @@ Run:
     python test_sdk.py
 """
 
+import os
 from sdk.modelLab.client import ModelLab
 
 
@@ -22,13 +23,10 @@ from sdk.modelLab.client import ModelLab
 # CONFIGURATION
 # -------------------------------------------------------------------
 
-# Paste the JWT access token returned by:
-# POST /api/v1/auth/login
-#
-# IMPORTANT:
-# Do not include "Bearer" here.
-# The SDK automatically adds "Bearer" when sending the Authorization header.
-TOKEN = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI3IiwiZXhwIjoxNzkyNTc5NDMwfQ.t94aiu2PGMcaysRtpzkBjukd5JsUUmAsENsXTOulRAw'"
+# Set MODELLAB_TEST_TOKEN in your environment (never commit real JWTs/keys)
+TOKEN = os.getenv("MODELLAB_TEST_TOKEN", "")
+if not TOKEN:
+    raise SystemExit("Set MODELLAB_TEST_TOKEN environment variable before running test_sdk.py")
 
 
 # Base URL of the ModelLab FastAPI backend.

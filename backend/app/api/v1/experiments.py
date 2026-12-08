@@ -13,6 +13,12 @@ from app.core.dependency import get_current_user
 from app.models.run import Run
 from app.models.parameter import Parameter
 from app.models.metric import Metric
+from app.services.cache_service import (
+    TTL_COMPARE,
+    cache_service,
+    experiment_compare_key,
+    invalidate_project_cache,
+)
 
 router=APIRouter(
     prefix="/projects",
@@ -52,6 +58,7 @@ def create_response(
     db.add(new_experiment)
     db.commit()
     db.refresh(new_experiment)
+    invalidate_project_cache(current_user.id, project_id)
     
     return new_experiment
 
@@ -111,7 +118,7 @@ def get_experiment(
     experiment=db.query(Experiment).filter(Experiment.id==experiment_id,Experiment.project_id==project_id).first()
 
     if not experiment:
-        raise HTTPException(status_code=404, detail="Experiment not fond")
+        raise HTTPException(status_code=404, detail="Experiment not found")
     return experiment
 
 
@@ -149,6 +156,7 @@ def update_experiment(
 
     db.commit()
     db.refresh(existing_experiment)
+    invalidate_project_cache(current_user.id, project_id)
 
     return existing_experiment
 
@@ -182,6 +190,7 @@ def delete_experiment(
 
     db.delete(experiment)
     db.commit()
+    invalidate_project_cache(current_user.id, project_id)
 
     return {"message": "Experiment deleted successfully"}
 
@@ -195,6 +204,11 @@ def compare_runs(
     db:Session=Depends(get_db),
     current_user:User=Depends(get_current_user)
 ):
+    cache_key = experiment_compare_key(current_user.id, project_id, experiment_id)
+    cached = cache_service.get_json(cache_key)
+    if cached is not None:
+        return cached
+
     # Verify project ownership
     project=db.query(Project).filter(Project.id==project_id, Project.owner_id==current_user.id).first()
     if not project:
@@ -219,8 +233,9 @@ def compare_runs(
             "metrics": {metric.name: metric.value for metric in metrics}
         })
 
-
-    return {
+    payload = {
         "experiment_id": experiment_id,
         "runs": comparison
     }
+    cache_service.set_json(cache_key, payload, ttl=TTL_COMPARE)
+    return payload

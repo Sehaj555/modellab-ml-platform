@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-// In development, set VITE_API_URL to override the backend URL.
+// In production, set VITE_API_URL to your deployed FastAPI backend URL (ending in /api/v1).
 const API_BASE_URL =
   import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000/api/v1';
 
@@ -12,19 +12,14 @@ const apiClient = axios.create({
 // Request interceptor: automatically attach JWT token
 apiClient.interceptors.request.use(
   (config) => {
-    // Auth endpoints (login and register) should always reach the real backend
-    const isAuthEndpoint = config.url?.includes('/auth/login') || config.url?.includes('/auth/register');
+    const isAuthEndpoint =
+      config.url?.includes('/auth/login') || config.url?.includes('/auth/register');
     if (isAuthEndpoint) {
       delete config.headers.Authorization;
       return config;
     }
 
     const token = localStorage.getItem('modellab_token');
-    if (token === 'demo-preview-jwt-token') {
-      const demoErr = new Error('Demo mode: no network request made');
-      demoErr.status = 0;
-      return Promise.reject(demoErr);
-    }
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
@@ -64,7 +59,9 @@ apiClient.interceptors.response.use(
       formattedError.original = error;
       return Promise.reject(formattedError);
     } else if (error.request) {
-      const netError = new Error('Unable to connect to ModelLab API. Please verify the backend is running at http://127.0.0.1:8000');
+      const netError = new Error(
+        `Unable to connect to ModelLab API (${API_BASE_URL}). Please verify the backend server is reachable.`
+      );
       netError.status = 0;
       return Promise.reject(netError);
     } else {

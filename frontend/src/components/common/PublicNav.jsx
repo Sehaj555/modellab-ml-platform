@@ -1,39 +1,23 @@
 import React from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { Link } from 'react-router-dom';
+import { ArrowRight } from 'lucide-react';
 import { Logo } from './Logo';
-import { useAuth } from '../../context/AuthContext';
-import { useToast } from '../../context/ToastContext';
 
-export const PublicNav = ({ activeLink, onOpenVideo }) => {
-  const navigate = useNavigate();
-  const { loginDemo } = useAuth();
-  const toast = useToast();
-
-  const handleDemoAccess = () => {
-    loginDemo();
-    toast.success('Welcome to ModelLab Demo Workspace!');
-    navigate('/');
-  };
-
+export const PublicNav = ({ activeLink, onSignIn, onGetStarted }) => {
   const navItems = [
+    { label: 'Explore', path: '/login#explore', key: 'explore', isHash: true },
     { label: 'Features', path: '/features', key: 'features' },
-    { label: 'Benchmarking', path: '/benchmarking', key: 'benchmarking' },
-    { label: 'Documentation', path: '/docs', key: 'docs' },
+    { label: 'Universe', path: '/benchmarking', key: 'benchmarking' },
+    { label: 'Docs', path: '/docs', key: 'docs' },
   ];
 
   return (
     <header
       style={{
         width: '100%',
-        maxWidth: '1240px',
-        margin: '0 auto 24px',
-        backgroundColor: 'rgba(255, 255, 255, 0.85)',
-        backdropFilter: 'blur(24px) saturate(180%)',
-        WebkitBackdropFilter: 'blur(24px) saturate(180%)',
-        border: '1px solid rgba(255, 255, 255, 0.9)',
-        boxShadow: '0 8px 28px rgba(15, 23, 42, 0.05)',
-        borderRadius: '9999px',
-        padding: '10px 24px',
+        maxWidth: '1280px',
+        margin: '0 auto',
+        padding: '18px clamp(16px, 3vw, 32px)',
         display: 'flex',
         justifyContent: 'space-between',
         alignItems: 'center',
@@ -45,41 +29,67 @@ export const PublicNav = ({ activeLink, onOpenVideo }) => {
       <Link
         to="/login"
         style={{
-          display: 'flex',
+          display: 'inline-flex',
           alignItems: 'center',
           gap: '10px',
           textDecoration: 'none',
-          cursor: 'pointer',
         }}
-        title="ModelLab Home"
+        aria-label="ModelLab Home"
       >
-        <Logo size={28} />
-        <span style={{ fontSize: '1.25rem', fontWeight: 800, color: '#1E1B4B', letterSpacing: '-0.03em' }}>
-          modellab
+        <Logo size={30} />
+        <span
+          className="font-display"
+          style={{
+            fontSize: '1.22rem',
+            fontWeight: 700,
+            color: 'var(--off-white)',
+            letterSpacing: '-0.025em',
+          }}
+        >
+          ModelLab
         </span>
       </Link>
 
-      {/* Center Nav Links (Registry removed, links working) */}
-      <nav className="hide-on-mobile" style={{ display: 'flex', gap: '32px', fontSize: '0.86rem' }}>
+      {/* Center Nav */}
+      <nav
+        className="hide-on-mobile"
+        aria-label="Primary"
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '32px',
+          fontSize: '0.88rem',
+        }}
+      >
         {navItems.map((item) => {
           const isActive = activeLink === item.key;
+          if (item.isHash && window.location.pathname === '/login') {
+            return (
+              <a
+                key={item.key}
+                href="#explore"
+                style={{
+                  textDecoration: 'none',
+                  color: isActive ? 'var(--off-white)' : 'var(--text-secondary)',
+                  fontWeight: isActive ? 600 : 500,
+                  transition: 'color var(--transition-fast)',
+                }}
+              >
+                {item.label}
+              </a>
+            );
+          }
           return (
             <Link
               key={item.key}
-              to={item.path}
+              to={item.isHash ? '/login' : item.path}
               style={{
                 textDecoration: 'none',
-                color: isActive ? '#4F46E5' : '#475569',
-                fontWeight: isActive ? 700 : 600,
+                color: isActive ? 'var(--off-white)' : 'var(--text-secondary)',
+                fontWeight: isActive ? 600 : 500,
                 position: 'relative',
-                transition: 'color 0.15s ease',
                 padding: '4px 0',
-              }}
-              onMouseEnter={(e) => {
-                if (!isActive) e.currentTarget.style.color = '#1E1B4B';
-              }}
-              onMouseLeave={(e) => {
-                if (!isActive) e.currentTarget.style.color = '#475569';
+                transition: 'color var(--transition-fast)',
               }}
             >
               {item.label}
@@ -87,12 +97,12 @@ export const PublicNav = ({ activeLink, onOpenVideo }) => {
                 <span
                   style={{
                     position: 'absolute',
-                    bottom: -2,
                     left: 0,
                     right: 0,
-                    height: '2px',
-                    borderRadius: '2px',
-                    backgroundColor: '#4F46E5',
+                    bottom: -4,
+                    height: 2,
+                    borderRadius: 999,
+                    background: 'var(--grad-aurora)',
                   }}
                 />
               )}
@@ -101,52 +111,29 @@ export const PublicNav = ({ activeLink, onOpenVideo }) => {
         })}
       </nav>
 
-      {/* Right CTA Buttons */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-        {onOpenVideo ? (
-          <button
-            type="button"
-            onClick={onOpenVideo}
-            className="btn btn-ghost btn-sm"
-            style={{ fontSize: '0.82rem', fontWeight: 700, color: '#4F46E5' }}
-          >
-            Watch Video
+      {/* Right Actions */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+        {onSignIn ? (
+          <button type="button" onClick={onSignIn} className="btn btn-secondary btn-sm">
+            Sign in
           </button>
         ) : (
-          <Link
-            to="/login"
-            className="btn btn-ghost btn-sm"
-            style={{ fontSize: '0.82rem', fontWeight: 700, color: '#4F46E5', textDecoration: 'none' }}
-          >
-            Sign In
+          <Link to="/login" className="btn btn-secondary btn-sm">
+            Sign in
           </Link>
         )}
-        <button
-          type="button"
-          onClick={handleDemoAccess}
-          style={{
-            borderRadius: '9999px',
-            padding: '8px 18px',
-            fontSize: '0.82rem',
-            fontWeight: 700,
-            backgroundColor: '#1E1B4B',
-            color: '#FFFFFF',
-            border: 'none',
-            cursor: 'pointer',
-            boxShadow: '0 4px 14px rgba(30, 27, 75, 0.25)',
-            transition: 'transform 0.15s ease, box-shadow 0.15s ease',
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.transform = 'translateY(-1px)';
-            e.currentTarget.style.boxShadow = '0 6px 18px rgba(30, 27, 75, 0.32)';
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.transform = 'none';
-            e.currentTarget.style.boxShadow = '0 4px 14px rgba(30, 27, 75, 0.25)';
-          }}
-        >
-          Launch Demo
-        </button>
+
+        {onGetStarted ? (
+          <button type="button" onClick={onGetStarted} className="btn btn-primary btn-sm">
+            <span>Get Started</span>
+            <ArrowRight size={14} />
+          </button>
+        ) : (
+          <Link to="/login?auth=register" className="btn btn-primary btn-sm">
+            <span>Get Started</span>
+            <ArrowRight size={14} />
+          </Link>
+        )}
       </div>
     </header>
   );

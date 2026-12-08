@@ -33,7 +33,15 @@ from app.schemas.dataset_version import (
     DatasetVersionResponse
 )
 
-from fastapi.responses import FileResponse
+from fastapi.responses import Response
+from app.services.dataset_profiler import profile_csv_bytes, compare_csv_profiles
+from app.services.storage_service import save_bytes, read_bytes
+from app.services.cache_service import (
+    TTL_DATASET_PROFILE,
+    cache_service,
+    dataset_profile_key,
+    invalidate_project_cache,
+)
 
 # --------------------------------------------------
 # CONFIGURATION
@@ -132,6 +140,7 @@ def create_dataset_version(
         db.add(new_version)
         db.commit()
         db.refresh(new_version)
+        invalidate_project_cache(current_user.id, project_id)
 
         return new_version
 
@@ -223,91 +232,33 @@ def compare_dataset_versions(
     first = version_map[version_a]
     second = version_map[version_b]
 
-    # Read and analyze a CSV file
+    # Read and analyze a CSV file from persistent storage (S3 / PostgreSQL / legacy disk)
     def read_csv(version):
-
         if not version.file_path:
             raise HTTPException(
                 status_code=400,
                 detail=f"Version {version.version_number} has no stored file"
             )
 
-        project_root = PROJECT_ROOT
-
-        storage_root = (
-            project_root / "storage" / "datasets"
-        ).resolve()
-
-        file_path = (
-            project_root / version.file_path
-        ).resolve()
-
-        # Prevent paths outside dataset storage from being accessed
-        if not file_path.is_relative_to(storage_root):
-            raise HTTPException(
-                status_code=400,
-                detail="Invalid dataset file path"
-            )
-
-        if not file_path.is_file():
+        raw_bytes = read_bytes(
+            db,
+            storage_key=version.file_path,
+            legacy_local_path=version.file_path,
+            allowed_root=STORAGE_ROOT,
+        )
+        if raw_bytes is None:
             raise HTTPException(
                 status_code=404,
                 detail=f"File for version {version.version_number} not found"
             )
 
         try:
-
-            with file_path.open(
-                "r",
-                encoding="utf-8-sig",
-                newline=""
-            ) as csv_file:
-
-                reader = csv.DictReader(csv_file)
-
-                if not reader.fieldnames:
-                    raise ValueError("CSV header is missing")
-
-                columns = reader.fieldnames
-                rows = list(reader)
-
+            return profile_csv_bytes(raw_bytes)
         except (UnicodeDecodeError, csv.Error, ValueError):
-
             raise HTTPException(
                 status_code=400,
                 detail=f"Invalid CSV file for version {version.version_number}"
             )
-
-        # Count missing values in each column
-        missing_values = {
-            column: sum(
-                1 for row in rows
-                if not (row.get(column) or "").strip()
-            )
-            for column in columns
-        }
-
-        # Count duplicate rows
-        seen = set()
-        duplicate_count = 0
-
-        for row in rows:
-
-            row_values = tuple(
-                row.get(column, "") for column in columns
-            )
-
-            if row_values in seen:
-                duplicate_count += 1
-            else:
-                seen.add(row_values)
-
-        return {
-            "columns": columns,
-            "row_count": len(rows),
-            "missing_values": missing_values,
-            "duplicate_rows": duplicate_count
-        }
 
     # Analyze both versions
     data_a = read_csv(first)
@@ -315,6 +266,7 @@ def compare_dataset_versions(
 
     columns_a = set(data_a["columns"])
     columns_b = set(data_b["columns"])
+    statistical_diff = compare_csv_profiles(data_a, data_b)
 
     # Return comparison results
     return {
@@ -350,8 +302,62 @@ def compare_dataset_versions(
         "duplicate_rows": {
             "version_a": data_a["duplicate_rows"],
             "version_b": data_b["duplicate_rows"]
-        }
+        },
+
+        "missing_deltas": statistical_diff["missing_deltas"],
+        "distribution_shifts": statistical_diff["distribution_shifts"],
     }
+
+
+# --------------------------------------------------
+# 3B. PROFILE A SINGLE DATASET VERSION
+# --------------------------------------------------
+
+@router.get("/{version_id}/profile")
+def profile_dataset_version(
+    project_id: int,
+    dataset_id: int,
+    version_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    cache_key = dataset_profile_key(current_user.id, project_id, version_id)
+    cached = cache_service.get_json(cache_key)
+    if cached is not None:
+        return cached
+
+    dataset = get_owned_dataset(project_id, dataset_id, db, current_user)
+    version = db.query(DatasetVersion).filter(
+        DatasetVersion.id == version_id,
+        DatasetVersion.dataset_id == dataset.id
+    ).first()
+    if not version:
+        raise HTTPException(status_code=404, detail="Dataset version not found")
+    if not version.file_path:
+        raise HTTPException(status_code=400, detail="No CSV file associated with this version")
+
+    raw_bytes = read_bytes(
+        db,
+        storage_key=version.file_path,
+        legacy_local_path=version.file_path,
+        allowed_root=STORAGE_ROOT,
+    )
+    if raw_bytes is None:
+        raise HTTPException(status_code=404, detail="Dataset file not found on server")
+
+    try:
+        profile = profile_csv_bytes(raw_bytes)
+    except (UnicodeDecodeError, csv.Error, ValueError):
+        raise HTTPException(status_code=400, detail="Invalid CSV file")
+
+    payload = {
+        "dataset_id": dataset.id,
+        "version_id": version.id,
+        "version_number": version.version_number,
+        **profile
+    }
+    cache_service.set_json(cache_key, payload, ttl=TTL_DATASET_PROFILE)
+    return payload
 
 
 # --------------------------------------------------
@@ -489,27 +495,25 @@ def upload_dataset_version(
 
         next_version = (latest_version or 0) + 1
 
-        # Create separate storage location
-        dataset_folder = STORAGE_ROOT / f"dataset_{dataset.id}"
-        dataset_folder.mkdir(parents=True, exist_ok=True)
+        stored_filename = f"version_{next_version}_{file_hash[:12]}.csv"
+        storage_key = f"storage/datasets/dataset_{dataset.id}/{stored_filename}"
+        file_path = STORAGE_ROOT / f"dataset_{dataset.id}" / stored_filename
 
-        stored_filename = (
-            f"version_{next_version}_{file_hash[:12]}.csv"
+        # Persist durably in S3/R2 or PostgreSQL stored_files (+ local cache mirror)
+        save_bytes(
+            db=db,
+            storage_key=storage_key,
+            data=file_content,
+            content_type="text/csv",
+            mirror_local_path=file_path,
         )
-
-        file_path = dataset_folder / stored_filename
-
-        # Save the actual file
-        file_path.write_bytes(file_content)
 
         # Save metadata in database
         new_version = DatasetVersion(
             dataset_id=dataset.id,
             version_number=next_version,
             change_description=change_description,
-            file_path=str(
-                file_path.relative_to(PROJECT_ROOT)
-            ),
+            file_path=storage_key,
             file_hash=file_hash,
             file_size=file_size
         )
@@ -517,6 +521,7 @@ def upload_dataset_version(
         db.add(new_version)
         db.commit()
         db.refresh(new_version)
+        invalidate_project_cache(current_user.id, project_id)
 
         return new_version
 
@@ -589,25 +594,21 @@ def download_dataset_version(
             detail="No file is associated with this version"
         )
 
-    # Resolve and validate file path
-    file_path = (PROJECT_ROOT / version.file_path).resolve()
-    storage_root = STORAGE_ROOT.resolve()
-
-    if not file_path.is_relative_to(storage_root):
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid dataset file path"
-        )
-
-    if not file_path.is_file():
+    raw_bytes = read_bytes(
+        db,
+        storage_key=version.file_path,
+        legacy_local_path=version.file_path,
+        allowed_root=STORAGE_ROOT,
+    )
+    if raw_bytes is None:
         raise HTTPException(
             status_code=404,
             detail="Dataset file not found on server"
         )
 
-    # Return the original CSV file
-    return FileResponse(
-        path=file_path,
-        filename=file_path.name,
-        media_type="text/csv"
+    download_name = Path(version.file_path).name or f"dataset_{dataset.id}_v{version.version_number}.csv"
+    return Response(
+        content=raw_bytes,
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{download_name}"'},
     )
