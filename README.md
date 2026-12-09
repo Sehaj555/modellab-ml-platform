@@ -2,6 +2,21 @@
 
 ModelLab helps ML students and researchers organize research projects, track experiments and training runs, version and profile datasets, maintain a citation-backed Research Library, and understand **why** model performance changes.
 
+## Live Deployment
+
+- **Web App:** https://modellab-web.onrender.com
+- **Backend API:** https://modellab-api.onrender.com
+- **API Docs (Swagger):** https://modellab-api.onrender.com/docs
+- **Health / Readiness:** https://modellab-api.onrender.com/ready
+
+> *(Hosted on Render Free Tier — if the backend has been idle for 15 minutes, the first request takes ~30–50 seconds to wake up.)*
+
+### Quick SDK Install
+
+```bash
+pip install "git+https://github.com/Sehaj555/modellab-ml-platform.git#subdirectory=sdk"
+```
+
 ## Key Capabilities
 
 - **Orbital Project Workspace (`PROJECT → EXPERIMENTS → RUNS`):** Interactive 3D orbital visualization + accessible tree view backed directly by PostgreSQL, paired with real analytics, run comparison, and dedicated Run Details (including Confusion Matrix visualization).
