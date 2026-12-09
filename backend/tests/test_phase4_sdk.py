@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from app.database.connection import SessionLocal
 from app.main import app
+from app.models.stored_file import StoredFile
 from app.models.user import User
 from modellab import (
     AuthenticationError,
@@ -151,3 +152,50 @@ def test_sdk_retries_transient_503_errors():
     )
     assert sdk.whoami() == {"email": "retry@modellab.ai"}
     assert attempts["count"] == 3
+
+
+def test_live_demo_script():
+    import importlib.util
+    from pathlib import Path
+
+    demo_path = Path(__file__).resolve().parents[2] / "sdk" / "examples" / "live_demo.py"
+    spec = importlib.util.spec_from_file_location("live_demo", demo_path)
+    mod = importlib.util.module_from_spec(spec)
+    assert spec and spec.loader
+    spec.loader.exec_module(mod)
+
+    api, user_id, _email, api_key = _provision_api_key()
+    storage_keys: list[str] = []
+    try:
+        res = mod.run_demo(
+            api_key=api_key,
+            base_url="http://testserver",
+            project_name="Demo Verify Project",
+            sleep_seconds=0.0,
+            http_client=api,
+        )
+        assert len(res["run_ids"]) == 3
+        assert len(res["version_ids"]) == 2
+
+        ws = api.get(
+            f"/api/v1/projects/{res['project_id']}/workspace",
+            headers={"X-API-Key": api_key},
+        ).json()
+        assert ws["summary"]["total_experiments"] == 2
+        assert ws["summary"]["total_runs"] == 3
+        for ds in ws["datasets"]:
+            for v in ds.get("versions", []):
+                if v.get("file_path"):
+                    storage_keys.append(v["file_path"])
+
+        api.delete(f"/api/v1/projects/{res['project_id']}", headers={"X-API-Key": api_key})
+    finally:
+        db = SessionLocal()
+        try:
+            for key in storage_keys:
+                sf = db.query(StoredFile).filter(StoredFile.storage_key == key).first()
+                if sf:
+                    db.delete(sf)
+        finally:
+            db.close()
+        _cleanup_user(user_id)
