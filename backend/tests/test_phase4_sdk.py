@@ -165,6 +165,7 @@ def test_live_demo_script():
     spec.loader.exec_module(mod)
 
     api, user_id, _email, api_key = _provision_api_key()
+    strict_http = TestClient(app, follow_redirects=False)
     storage_keys: list[str] = []
     try:
         res = mod.run_demo(
@@ -172,7 +173,7 @@ def test_live_demo_script():
             base_url="http://testserver",
             project_name="Demo Verify Project",
             sleep_seconds=0.0,
-            http_client=api,
+            http_client=strict_http,
         )
         assert len(res["run_ids"]) == 3
         assert len(res["version_ids"]) == 2
@@ -190,6 +191,7 @@ def test_live_demo_script():
 
         api.delete(f"/api/v1/projects/{res['project_id']}", headers={"X-API-Key": api_key})
     finally:
+        strict_http.close()
         db = SessionLocal()
         try:
             for key in storage_keys:

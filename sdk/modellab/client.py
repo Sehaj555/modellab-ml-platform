@@ -83,7 +83,7 @@ class ModelLab:
         self.max_retries = max(0, int(max_retries))
         self.backoff_factor = max(0.0, float(backoff_factor))
         self._owns_client = http_client is None
-        self._client = http_client or httpx.Client(timeout=self.timeout)
+        self._client = http_client or httpx.Client(timeout=self.timeout, follow_redirects=True)
 
     def close(self) -> None:
         if self._owns_client:
@@ -174,6 +174,11 @@ class ModelLab:
 
             if response.status_code >= 400:
                 self._raise_for_response(response)
+            if response.status_code >= 300:
+                raise ModelLabError(
+                    f"Unexpected HTTP {response.status_code} redirect from {url}",
+                    status_code=response.status_code,
+                )
 
             if response.status_code == 204 or not response.content:
                 return {}
@@ -271,13 +276,13 @@ class ModelLab:
                     return ExperimentHandle(self, resolved_project_id, exp)
 
         created = self.post(
-            f"/projects/{resolved_project_id}/experiments/",
+            f"/projects/{resolved_project_id}/experiments",
             {"name": clean_name, "description": description or None},
         )
         return ExperimentHandle(self, resolved_project_id, created)
 
     def get_experiments(self, project_id: int) -> list[dict[str, Any]]:
-        return self.get(f"/projects/{project_id}/experiments/")
+        return self.get(f"/projects/{project_id}/experiments")
 
     def get_experiment(self, project_id: int, experiment_id: int) -> dict[str, Any]:
         return self.get(f"/projects/{project_id}/experiments/{experiment_id}")
