@@ -11,7 +11,7 @@ export const miloApi = {
         context_id: contextId ? Number(contextId) : null,
         history,
       },
-      { timeout: 60000 }
+      { timeout: 65000 }
     );
     return response.data;
   },

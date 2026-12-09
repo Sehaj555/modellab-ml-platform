@@ -6,7 +6,7 @@ const API_BASE_URL =
 
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 15000,
+  timeout: 65000,
 });
 
 // Request interceptor: automatically attach JWT token
@@ -59,8 +59,11 @@ apiClient.interceptors.response.use(
       formattedError.original = error;
       return Promise.reject(formattedError);
     } else if (error.request) {
+      const isTimeout = error.code === 'ECONNABORTED';
       const netError = new Error(
-        `Unable to connect to ModelLab API (${API_BASE_URL}). Please verify the backend server is reachable.`
+        isTimeout
+          ? `Request timed out waiting for ModelLab API (${API_BASE_URL}). If the backend was asleep on Render Free Tier, please retry in a few seconds.`
+          : `Unable to connect to ModelLab API (${API_BASE_URL}). Please verify the backend server is reachable.`
       );
       netError.status = 0;
       return Promise.reject(netError);

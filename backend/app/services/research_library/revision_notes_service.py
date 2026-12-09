@@ -1,43 +1,12 @@
 
-import os
+import re
 from typing import TypedDict
 
-
 from pydantic import BaseModel, Field
-
-from langchain_google_genai import ChatGoogleGenerativeAI
-from langchain_google_genai.chat_models import (
-    GoogleAPIError,
-    GoogleRateLimitError,
-)
-from langchain_groq import ChatGroq
 from langchain_core.prompts import ChatPromptTemplate
-
 from langgraph.graph import StateGraph, START, END
 
-
-from dotenv import load_dotenv
-from pathlib import Path
-
-BASE_DIR = Path(__file__).resolve().parents[3]
-load_dotenv(dotenv_path=BASE_DIR / ".env")
-
-
-# --------------------------------------------------
-# CONFIGURATION
-# --------------------------------------------------
-
-gemini_llm = ChatGoogleGenerativeAI(
-    model="gemini-3.8-flash",
-    google_api_key=os.getenv("GOOGLE_API_KEY"),
-    temperature=0.2,
-)
-
-groq_llm = ChatGroq(
-    model=os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"),
-    groq_api_key=os.getenv("GROQ_API_KEY"),
-    temperature=0.2,
-)
+from app.services.llm_client import invoke_structured_prompt
 
 
 # --------------------------------------------------
@@ -91,73 +60,93 @@ prompt = ChatPromptTemplate.from_messages([
 ])
 
 
-# --------------------------------------------------
-# STRUCTURED OUTPUT CHAINS
-# --------------------------------------------------
-
-gemini_structured_llm = gemini_llm.with_structured_output(
-    RevisionNotes
-)
-
-groq_structured_llm = groq_llm.with_structured_output(
-    RevisionNotes
-)
-
-gemini_revision_chain = prompt | gemini_structured_llm
-groq_revision_chain = prompt | groq_structured_llm
-
-
-# --------------------------------------------------
-# LANGGRAPH STATE
-# --------------------------------------------------
-
 class RevisionNotesState(TypedDict):
     pages: list[dict]
     notes: list[dict]
 
 
-# --------------------------------------------------
-# LANGGRAPH NODE
-# --------------------------------------------------
+_SECTION_RE = re.compile(
+    r"^(?:(?:\d+(?:\.\d+)?\.?\s+)?(Abstract|Introduction|Background|Related\s+Work|Methodology|Methods|Approach|Dataset|Data|Experimental\s+Setup|Experiments|Evaluation|Results|Comparison|Discussion|Conclusion|Future\s+Work|Summary)(?:\s*[:\-].*)?)$",
+    re.IGNORECASE,
+)
+
+
+def _heuristic_revision_notes(pages: list[dict], max_notes: int = 5) -> list[dict]:
+    """Deterministic fallback extracting structured section highlights when LLM providers are unavailable."""
+    notes: list[dict] = []
+    seen_headings: set[str] = set()
+
+    for page in pages or []:
+        page_num = page.get("page_number")
+        raw_text = (page.get("text") or "").strip()
+        if len(raw_text) < 40:
+            continue
+
+        lines = [re.sub(r"\s+", " ", ln).strip() for ln in raw_text.splitlines() if ln.strip()]
+        for idx, line in enumerate(lines):
+            if len(notes) >= max_notes:
+                break
+            match = _SECTION_RE.match(line)
+            if not match:
+                continue
+            heading = match.group(1).strip().title()
+            if heading.lower() in seen_headings:
+                continue
+            body_parts = []
+            for follow in lines[idx + 1 : idx + 6]:
+                if _SECTION_RE.match(follow):
+                    break
+                body_parts.append(follow)
+                if sum(len(p) for p in body_parts) >= 280:
+                    break
+            body = " ".join(body_parts).strip()
+            if len(body) >= 40:
+                seen_headings.add(heading.lower())
+                notes.append({
+                    "heading": heading,
+                    "content": body[:340].rstrip() + ("..." if len(body) > 340 else ""),
+                    "page_number": page_num,
+                })
+
+    if not notes:
+        for page in pages or []:
+            if len(notes) >= max_notes:
+                break
+            page_num = page.get("page_number")
+            cleaned = re.sub(r"\s+", " ", (page.get("text") or "")).strip()
+            if len(cleaned) < 50:
+                continue
+            notes.append({
+                "heading": f"Page {page_num} Key Excerpt" if page_num else "Paper Highlight",
+                "content": cleaned[:340].rstrip() + ("..." if len(cleaned) > 340 else ""),
+                "page_number": page_num,
+            })
+
+    return notes
+
 
 def generate_notes_node(state: RevisionNotesState):
-
     document_text = "\n\n".join(
         f"[Page {page['page_number']}]\n{page['text']}"
         for page in state["pages"]
+    )[:24000]
+
+    result = invoke_structured_prompt(
+        prompt,
+        RevisionNotes,
+        {"document_text": document_text},
+        temperature=0.2,
+        timeout=15.0,
     )
+    if result is not None and getattr(result, "notes", None):
+        return {
+            "notes": [
+                note.model_dump()
+                for note in result.notes
+            ]
+        }
 
-    inputs = {
-        "document_text": document_text
-    }
-
-    # Primary provider: Gemini
-    try:
-        result = gemini_revision_chain.invoke(inputs)
-
-    except (GoogleRateLimitError, GoogleAPIError) as gemini_error:
-
-        print(f"Gemini revision generation failed: {gemini_error}")
-        print("Switching to Groq fallback...")
-
-        # Backup provider: Groq
-        try:
-            result = groq_revision_chain.invoke(inputs)
-
-        except Exception as groq_error:
-
-            print(f"Groq revision generation failed: {groq_error}")
-
-            raise RuntimeError(
-                "Both Gemini and Groq revision-note generation failed."
-            ) from groq_error
-
-    return {
-        "notes": [
-            note.model_dump()
-            for note in result.notes
-        ]
-    }
+    return {"notes": _heuristic_revision_notes(state["pages"])}
 
 
 # --------------------------------------------------

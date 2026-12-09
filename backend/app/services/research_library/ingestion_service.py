@@ -9,6 +9,7 @@ import logging
 from sqlalchemy.orm import Session
 
 from app.models.research_document import ResearchDocument
+from app.models.research_chunk import ResearchChunk
 from app.models.research_key_point import ResearchKeyPoint
 
 from app.services.research_library.pdf_extractor import extract_text
@@ -60,6 +61,10 @@ def process_document(db: Session, document_id: int):
         # Generate embeddings
         vectors = generate_embeddings(chunks)
 
+        # Replace any previous chunks (idempotent on retry)
+        db.query(ResearchChunk).filter(ResearchChunk.document_id == document_id).delete()
+        db.commit()
+
         # Store chunks and embeddings in PostgreSQL
         save_chunks(
             db=db,
@@ -98,6 +103,7 @@ def process_document(db: Session, document_id: int):
             notes = generate_revision_notes(pages)
 
             if notes:
+                db.query(ResearchKeyPoint).filter(ResearchKeyPoint.document_id == document_id).delete()
                 key_points = [
                     ResearchKeyPoint(
                         document_id=document_id,

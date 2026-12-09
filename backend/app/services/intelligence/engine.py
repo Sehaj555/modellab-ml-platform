@@ -21,8 +21,6 @@ from typing import Any
 from dotenv import load_dotenv
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session, selectinload, joinedload
-from langchain_google_genai import ChatGoogleGenerativeAI
-from langchain_groq import ChatGroq
 from langchain_core.prompts import ChatPromptTemplate
 
 from app.models.project import Project
@@ -35,6 +33,7 @@ from app.services.dataset_profiler import (
     profile_csv_bytes,
     compare_csv_profiles,
 )
+from app.services.llm_client import invoke_structured_prompt
 from app.services.storage_service import read_bytes
 
 BASE_DIR = Path(__file__).resolve().parents[3]
@@ -167,28 +166,15 @@ def _diff_datasets(
 
 
 def _enhance_with_llm(observation_text: str, fallback_explanations: list[str], fallback_steps: list[str]) -> tuple[list[str], list[str]]:
-    inputs = {"observation": observation_text}
-    try:
-        llm = ChatGoogleGenerativeAI(
-            model="gemini-3.8-flash",
-            google_api_key=os.getenv("GOOGLE_API_KEY"),
-            temperature=0.2,
-        ).with_structured_output(SynthesizedExplanation)
-        out = (_synthesis_prompt | llm).invoke(inputs)
-        if out.possible_explanations and out.next_steps:
-            return out.possible_explanations[:3], out.next_steps[:3]
-    except Exception:
-        try:
-            groq = ChatGroq(
-                model=os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"),
-                groq_api_key=os.getenv("GROQ_API_KEY"),
-                temperature=0.2,
-            ).with_structured_output(SynthesizedExplanation)
-            out = (_synthesis_prompt | groq).invoke(inputs)
-            if out.possible_explanations and out.next_steps:
-                return out.possible_explanations[:3], out.next_steps[:3]
-        except Exception:
-            pass
+    out = invoke_structured_prompt(
+        _synthesis_prompt,
+        SynthesizedExplanation,
+        {"observation": observation_text},
+        temperature=0.2,
+        timeout=12.0,
+    )
+    if out and out.possible_explanations and out.next_steps:
+        return out.possible_explanations[:3], out.next_steps[:3]
     return fallback_explanations, fallback_steps
 
 

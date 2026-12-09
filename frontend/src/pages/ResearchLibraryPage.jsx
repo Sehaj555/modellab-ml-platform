@@ -1170,9 +1170,20 @@ export const ResearchLibraryPage = () => {
               {inspectorTab === 'findings' && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', maxHeight: '420px', overflowY: 'auto', paddingRight: 4 }}>
                   {selectedKeyPoints.length === 0 ? (
-                    <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>
-                      No structured revision notes generated for this paper yet.
-                    </p>
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '12px' }}>
+                      <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>
+                        No structured revision notes generated for this paper yet.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={guardAction(() => handleRetryProcessing(selectedDoc.id), 'Please sign in to generate findings.')}
+                        className="btn btn-secondary"
+                        style={{ padding: '7px 14px', fontSize: '0.78rem' }}
+                      >
+                        <Sparkles size={13} />
+                        <span>Generate Key Findings</span>
+                      </button>
+                    </div>
                   ) : (
                     selectedKeyPoints.map((kp) => (
                       <div

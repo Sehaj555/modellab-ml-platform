@@ -12,8 +12,6 @@ from typing import Any
 
 from dotenv import load_dotenv
 from sqlalchemy.orm import Session, selectinload, joinedload
-from langchain_google_genai import ChatGoogleGenerativeAI
-from langchain_groq import ChatGroq
 from langchain_core.prompts import ChatPromptTemplate
 
 from app.models.project import Project
@@ -24,6 +22,7 @@ from app.models.dataset_version import DatasetVersion
 from app.models.research_document import ResearchDocument
 from app.models.research_document_link import ResearchDocumentLink
 from app.services.intelligence.engine import investigate_project
+from app.services.llm_client import invoke_text_prompt
 from app.services.research_library.rag_service import retrieve_relevant_chunks
 
 BASE_DIR = Path(__file__).resolve().parents[3]
@@ -97,11 +96,14 @@ def _hydrate_context(
 
             # Include sibling runs in same project for comparison
             if exp:
-                inv = investigate_project(db, exp.project_id, owner_id, use_llm=False)
-                if inv["reports"]:
-                    lines.append("RECENT PROJECT INVESTIGATION SIGNALS:")
-                    for rep in inv["reports"][:2]:
-                        lines.append(f"- {rep['what_changed']} | Evidence: {'; '.join(rep['evidence'][:3])}")
+                try:
+                    inv = investigate_project(db, exp.project_id, owner_id, use_llm=False)
+                    if inv["reports"]:
+                        lines.append("RECENT PROJECT INVESTIGATION SIGNALS:")
+                        for rep in inv["reports"][:2]:
+                            lines.append(f"- {rep['what_changed']} | Evidence: {'; '.join(rep['evidence'][:3])}")
+                except ValueError:
+                    pass
             meta["label"] = f"Run #{run.id} ({run.model_name})"
 
     elif context_type == "experiment" and context_id:
@@ -129,34 +131,37 @@ def _hydrate_context(
             meta["label"] = exp.name
 
     elif context_type == "project" and context_id:
-        inv = investigate_project(db, context_id, owner_id, use_llm=False)
-        lines.append(
-            f"ACTIVE PROJECT: {inv['project_name']} (ID #{inv['project_id']}) | "
-            f"Total runs: {inv['total_runs_analyzed']} | Primary metric: {inv['primary_metric'] or 'none'}"
-        )
-        for r in inv["runs_index"][:10]:
+        try:
+            inv = investigate_project(db, context_id, owner_id, use_llm=False)
             lines.append(
-                f"- Run #{r['id']} | Exp: {r['experiment_name']} | Model: {r['model_name']} | "
-                f"Status: {r['status']} | {inv['primary_metric'] or 'metric'}: {r['primary_value']}"
+                f"ACTIVE PROJECT: {inv['project_name']} (ID #{inv['project_id']}) | "
+                f"Total runs: {inv['total_runs_analyzed']} | Primary metric: {inv['primary_metric'] or 'none'}"
             )
-        if inv["reports"]:
-            lines.append("INVESTIGATION FINDINGS:")
-            for rep in inv["reports"][:3]:
-                lines.append(f"- {rep['title']}: {rep['what_changed']} | {'; '.join(rep['evidence'][:3])}")
+            for r in inv["runs_index"][:10]:
+                lines.append(
+                    f"- Run #{r['id']} | Exp: {r['experiment_name']} | Model: {r['model_name']} | "
+                    f"Status: {r['status']} | {inv['primary_metric'] or 'metric'}: {r['primary_value']}"
+                )
+            if inv["reports"]:
+                lines.append("INVESTIGATION FINDINGS:")
+                for rep in inv["reports"][:3]:
+                    lines.append(f"- {rep['title']}: {rep['what_changed']} | {'; '.join(rep['evidence'][:3])}")
 
-        # Linked research papers
-        linked = (
-            db.query(ResearchDocumentLink)
-            .options(joinedload(ResearchDocumentLink.document))
-            .filter(ResearchDocumentLink.project_id == context_id)
-            .all()
-        )
-        if linked:
-            lines.append("LINKED RESEARCH PAPERS:")
-            for lk in linked[:5]:
-                if lk.document:
-                    lines.append(f"- {lk.document.title} ({lk.document.publication_year or 'n.d.'})")
-        meta["label"] = inv["project_name"]
+            # Linked research papers
+            linked = (
+                db.query(ResearchDocumentLink)
+                .options(joinedload(ResearchDocumentLink.document))
+                .filter(ResearchDocumentLink.project_id == context_id)
+                .all()
+            )
+            if linked:
+                lines.append("LINKED RESEARCH PAPERS:")
+                for lk in linked[:5]:
+                    if lk.document:
+                        lines.append(f"- {lk.document.title} ({lk.document.publication_year or 'n.d.'})")
+            meta["label"] = inv["project_name"]
+        except ValueError:
+            pass
 
     elif context_type == "paper" and context_id:
         doc = (
@@ -253,32 +258,24 @@ def chat_with_milo(
         "message": message,
     }
 
-    reply = None
-    try:
-        gemini = ChatGoogleGenerativeAI(
-            model="gemini-3.8-flash",
-            google_api_key=os.getenv("GOOGLE_API_KEY"),
-            temperature=0.35,
+    reply = invoke_text_prompt(prompt, inputs, temperature=0.35, timeout=12.0)
+    if not reply:
+        q_lower = message.lower()
+        extra_tip = ""
+        if "baseline" in q_lower:
+            extra_tip = (
+                "\n\n**Strong Baseline Checklist:**\n"
+                "- **Clean Dataset Version (`v1`)**: Link an explicit CSV snapshot before any augmentation.\n"
+                "- **Simple Interpretable Model**: Start with Logistic Regression or RandomForest before deep tuning.\n"
+                "- **Reproducibility Params**: Log `seed`/`random_state`, `max_depth`/`n_estimators`, and train/val split.\n"
+                "- **Multi-Metric Eval**: Track `accuracy`, `f1_score`, `precision`, `recall`, `val_loss`, and a confusion matrix."
+            )
+        reply = (
+            f"Here's what I see right now in **{meta.get('label', 'your workspace')}**:\n\n"
+            f"{context_blob[:900]}"
+            f"{extra_tip}\n\n"
+            "*(Live LLM providers are temporarily rate-limited/unavailable, so I'm answering directly from your verified database context.)*"
         )
-        res = (prompt | gemini).invoke(inputs)
-        reply = res.content if isinstance(res.content, str) else str(res.content)
-    except Exception:
-        try:
-            groq = ChatGroq(
-                model=os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"),
-                groq_api_key=os.getenv("GROQ_API_KEY"),
-                temperature=0.35,
-            )
-            res = (prompt | groq).invoke(inputs)
-            reply = res.content if isinstance(res.content, str) else str(res.content)
-        except Exception:
-            # Helpful deterministic grounded fallback when LLM keys are offline
-            reply = (
-                f"Here's what I see right now in **{meta.get('label', 'your workspace')}**:\n\n"
-                f"{context_blob[:900]}\n\n"
-                "*(My live LLM providers are temporarily unreachable, so I'm sharing your exact "
-                "database context directly. Try running a full Investigation Report for statistical diffs!)*"
-            )
 
     return {
         "reply": reply,

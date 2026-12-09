@@ -131,6 +131,35 @@ def test_persisted_intelligence_reports_six_questions_and_isolation():
         sugg = client.get(f"/api/v1/milo/suggestions?context_type=project&context_id={pid}", headers=headers_a)
         assert sugg.status_code == 200
 
+        # Milo chat handles both valid project context and stale/deleted project_id gracefully (no 500)
+        chat_ok = client.post(
+            "/api/v1/milo/chat",
+            json={
+                "message": "What should I include in a strong ML baseline experiment?",
+                "mode": "explain",
+                "context_type": "project",
+                "context_id": pid,
+                "history": [],
+            },
+            headers=headers_a,
+        )
+        assert chat_ok.status_code == 200, chat_ok.text
+        assert isinstance(chat_ok.json().get("reply"), str) and len(chat_ok.json()["reply"]) > 10
+
+        chat_stale = client.post(
+            "/api/v1/milo/chat",
+            json={
+                "message": "Summarize my workspace",
+                "mode": "auto",
+                "context_type": "project",
+                "context_id": 9999999,
+                "history": [],
+            },
+            headers=headers_a,
+        )
+        assert chat_stale.status_code == 200, chat_stale.text
+        assert chat_stale.json().get("context_label") == "Workspace Overview"
+
         client.delete(f"/api/v1/projects/{pid}", headers=headers_a)
     finally:
         _cleanup([uid_a, uid_b], storage_keys)

@@ -52,6 +52,7 @@ app = FastAPI(
 def _get_cors_origins() -> list[str]:
     env_origins = os.getenv("CORS_ORIGINS", "").strip()
     defaults = [
+        "https://modellab-web.onrender.com",
         "http://localhost:5173",
         "http://127.0.0.1:5173",
         "http://localhost:5174",
@@ -73,6 +74,12 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(Exception)
+async def _unhandled_exception_handler(_request, exc: Exception):
+    logging.getLogger(__name__).exception("Unhandled server exception: %s", exc)
+    return JSONResponse(status_code=500, content={"detail": "Internal server error"})
 
 for router in (
     projects_router,

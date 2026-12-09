@@ -12,9 +12,9 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from pydantic import BaseModel, Field
-from langchain_google_genai import ChatGoogleGenerativeAI
-from langchain_groq import ChatGroq
 from langchain_core.prompts import ChatPromptTemplate
+
+from app.services.llm_client import invoke_structured_prompt
 
 BASE_DIR = Path(__file__).resolve().parents[3]
 load_dotenv(dotenv_path=BASE_DIR / ".env")
@@ -75,28 +75,16 @@ def extract_paper_metadata(title: str, pages: list[dict]) -> dict:
 
     inputs = {"title": title, "excerpt": excerpt}
 
-    try:
-        gemini = ChatGoogleGenerativeAI(
-            model="gemini-3.8-flash",
-            google_api_key=os.getenv("GOOGLE_API_KEY"),
-            temperature=0.1,
-        ).with_structured_output(PaperMetadata)
-        res = (_prompt | gemini).invoke(inputs)
+    res = invoke_structured_prompt(
+        _prompt,
+        PaperMetadata,
+        inputs,
+        temperature=0.1,
+        timeout=12.0,
+    )
+    if res is not None:
         data = res.model_dump()
         data["topic_tags"] = (data.get("topic_tags") or [])[:4]
         data["ai_takeaways"] = (data.get("ai_takeaways") or [])[:4]
         return data
-    except Exception:
-        try:
-            groq = ChatGroq(
-                model=os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"),
-                groq_api_key=os.getenv("GROQ_API_KEY"),
-                temperature=0.1,
-            ).with_structured_output(PaperMetadata)
-            res = (_prompt | groq).invoke(inputs)
-            data = res.model_dump()
-            data["topic_tags"] = (data.get("topic_tags") or [])[:4]
-            data["ai_takeaways"] = (data.get("ai_takeaways") or [])[:4]
-            return data
-        except Exception:
-            return _heuristic_metadata(pages)
+    return _heuristic_metadata(pages)
